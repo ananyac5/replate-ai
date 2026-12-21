@@ -53,6 +53,10 @@ RePlate AI is being developed using the AWS Agent Toolkit and its Amplify skill 
 
 The application is designed around Amplify-managed infrastructure, authentication, and database capabilities.
 
+## Technical Documentation
+
+- [Database and security testing](docs/database-testing.md) — migration inventory, verified security and functional results, and known testing limitations from the local Phase 2 verification.
+
 ## Development Roadmap
 
 - [x] Product research and problem definition
@@ -60,7 +64,7 @@ The application is designed around Amplify-managed infrastructure, authenticatio
 - [x] AWS development environment configuration
 - [x] Amplify Gen 3 full-stack initialization
 - [x] Next.js and TypeScript scaffolding
-- [ ] Database schema and authentication
+- [x] Database schema and authentication
 - [ ] Adaptive Food Rescue Engine
 - [ ] Interactive dashboard
 - [ ] Impact analytics
@@ -71,7 +75,11 @@ The application is designed around Amplify-managed infrastructure, authenticatio
 
 RePlate AI is currently in active development.
 
-The initial application infrastructure has been configured. Core application functionality, optimization algorithms, and the user interface are under development.
+Local database and authentication implementation is complete: eight SQL migrations have been successfully applied, defining seven relational database tables with owner-scoped row-level security.
+
+Local testing has verified authentication, cross-user data isolation, input validation, and atomic inventory transactions, including ledger write-path enforcement and account deletion cascades.
+
+The Adaptive Food Rescue Engine optimization logic, the user interface, and impact analytics are under development. Cloud deployment is pending.
 
 ## Hackathon
 
