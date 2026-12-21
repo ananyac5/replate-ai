@@ -1,36 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RePlate AI
 
-## Getting Started
+**Intelligent food rescue. Smarter spending. Less waste.**
 
-First, run the development server:
+![Status](https://img.shields.io/badge/Status-In%20Active%20Development-orange)
+![AWS Amplify](https://img.shields.io/badge/AWS-Amplify-FF9900)
+![Next.js](https://img.shields.io/badge/Next.js-000000)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Overview
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+RePlate AI is an intelligent food waste prevention and budget-aware meal optimization platform designed for college students.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The project aims to reduce preventable food waste and improve food affordability through adaptive meal planning, ingredient prioritization, and explainable decision-making.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## The Problem
 
-## Learn More
+College students often face limited grocery budgets, unpredictable schedules, and unused ingredients that expire before they can be consumed.
 
-To learn more about Next.js, take a look at the following resources:
+Traditional meal planning applications provide recipes but do not always adapt to changing inventory, financial constraints, and ingredient urgency.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Proposed Solution
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+RePlate AI introduces an Adaptive Food Rescue Engine designed to optimize ingredient utilization while respecting individual budget and dietary constraints.
 
-## Deploy on Vercel
+### Planned Features
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Smart ingredient inventory management
+- Expiration urgency scoring
+- Budget-constrained meal optimization
+- Automatic adaptive meal replanning
+- Explainable agent recommendations
+- Food waste and savings analytics
+- Interactive guest demonstration
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| AWS Amplify Gen 3 | Full-stack cloud infrastructure |
+| Next.js | Web application framework |
+| TypeScript | Application logic and optimization |
+| PostgreSQL | Relational data management |
+| Docker | Local backend development |
+| AWS Agent Toolkit | AWS-guided development |
+| Kiro | AI-assisted software engineering |
+| Amazon Bedrock | Planned optional AI enhancement |
+
+## AWS Integration
+
+RePlate AI is being developed using the AWS Agent Toolkit and its Amplify skill to guide architecture, backend configuration, implementation, and deployment.
+
+The application is designed around Amplify-managed infrastructure, authentication, and database capabilities.
+
+## Development Roadmap
+
+- [x] Product research and problem definition
+- [x] Technical architecture design
+- [x] AWS development environment configuration
+- [x] Amplify Gen 3 full-stack initialization
+- [x] Next.js and TypeScript scaffolding
+- [ ] Database schema and authentication
+- [ ] Adaptive Food Rescue Engine
+- [ ] Interactive dashboard
+- [ ] Impact analytics
+- [ ] Application testing
+- [ ] AWS Amplify deployment
+
+## Project Status
+
+RePlate AI is currently in active development.
+
+The initial application infrastructure has been configured. Core application functionality, optimization algorithms, and the user interface are under development.
+
+## Hackathon
+
+Developed for the AWS Amplify Your Ideas Hackathon under the Social Good category.
+
+## Author
+
+Sai Ananya Chintalapati
+
+## License
+
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
