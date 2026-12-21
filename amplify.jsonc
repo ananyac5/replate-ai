@@ -1,0 +1,20 @@
+{
+  "name": "replate-ai",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "appName": "replate-ai",
+      "emailAndPassword": {
+        "enabled": true
+      }
+    }
+  }
+}
