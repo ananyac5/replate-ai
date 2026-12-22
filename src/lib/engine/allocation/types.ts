@@ -65,6 +65,10 @@ export interface AllocationShortfall {
   requiredQuantity: number
   requirementUnit: string
   missingQuantity: number
+  // Exact unmet demand as a "num/den" fraction in the ingredient family's base
+  // unit (grams, millilitres, teaspoons, or the count unit itself). Lets callers
+  // price the exact residual rather than the three-decimal-floored missingQuantity.
+  exactResidual: string
   reason: ShortfallReason
   matchedBatchItemIds: Array<string | number>
   explanation: string

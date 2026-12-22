@@ -301,6 +301,7 @@ export function allocateIngredients(
             requiredQuantity: milli === null || milli <= BigInt('0') ? 0 : milliToNumber(milli),
             requirementUnit: String(requirement.unit),
             missingQuantity: milli === null || milli <= BigInt('0') ? 0 : milliToNumber(milli),
+            exactResidual: '0/1',
             reason,
             matchedBatchItemIds: [],
             explanation: `requirement rejected: ${invalidReasons.join('; ') || 'invalid slot'}`,
@@ -382,6 +383,7 @@ export function allocateIngredients(
             requiredQuantity: milliToNumber(milli as bigint),
             requirementUnit: usableUnit,
             missingQuantity: milliToNumber(missingMilli),
+            exactResidual: ratToFractionString(residual),
             reason,
             matchedBatchItemIds: matched,
             explanation:
