@@ -1,8 +1,11 @@
 import type { AppContext } from './context.ts'
+import { assertServer } from './server-guard.ts'
 import { err, fromBackendError, ok, type Result } from './errors.ts'
 import { validateProfileUpdate, type ProfileUpdateInput } from './validation.ts'
 import { toOptimizerProfile, type ProfileRow } from './mapping.ts'
 import type { OptimizerProfile } from '../engine/optimizer/index.ts'
+
+assertServer()
 
 const PROFILE_COLUMNS = 'budget_amount, budget_period, household_size, dietary_constraints'
 

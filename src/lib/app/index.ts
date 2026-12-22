@@ -29,8 +29,13 @@ export {
   generatePlanProposal,
   confirmPlan,
   getAuthoritativeState,
-  persistAuthoritativeState,
+  replanActivePlan,
+  acceptReplan,
 } from './planning.ts'
+// persistAuthoritativeState is intentionally NOT exported: the only sanctioned
+// way to persist authoritative state is acceptReplan, which recomputes it
+// server-side. Direct persistence of a client-supplied state is not a public
+// service.
 export type {
   PlanProposal,
   ProposalBasis,
@@ -38,7 +43,12 @@ export type {
   ConfirmInput,
   ConfirmEntry,
   ConfirmResult,
+  ReplanOptions,
+  ReplanProposal,
 } from './planning.ts'
+
+export { buildValidatedPriceBook, emptyPriceBook } from './pricebook.ts'
+export type { PriceInput, PriceBookBuildResult } from './pricebook.ts'
 
 export { budgetWindow, isWithinWindow, windowAnchorFor } from './period.ts'
 export type { BudgetWindow } from './period.ts'

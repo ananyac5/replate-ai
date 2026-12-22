@@ -1,6 +1,9 @@
 import type { AppContext } from './context.ts'
+import { assertServer } from './server-guard.ts'
 import { err, fromBackendError, ok, type Result } from './errors.ts'
 import { isCanonicalUnit, isDecimal } from './validation.ts'
+
+assertServer()
 
 // Service 8: consumption recording through record_consumption. The RPC is the
 // only quantity write path; it atomically decrements inventory and inserts the

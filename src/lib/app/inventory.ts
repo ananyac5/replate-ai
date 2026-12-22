@@ -1,7 +1,10 @@
 import type { AppContext } from './context.ts'
+import { assertServer } from './server-guard.ts'
 import { err, fromBackendError, ok, type Result } from './errors.ts'
 import { validateInventoryItem, type InventoryItemInput } from './validation.ts'
 import type { InventoryRow } from './mapping.ts'
+
+assertServer()
 
 const INVENTORY_COLUMNS =
   'id, name, quantity, unit, cost, purchased_at, expires_on, storage, perishability_hint'

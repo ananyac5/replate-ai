@@ -50,6 +50,8 @@ convention, not a per-file compiler guarantee (see Limitations).
 | 8 | Consumption recording | `consumption.ts` | wraps `record_consumption`; one call = one decrement; over-consumption and non-canonical input rejected |
 | 9 | Actual grocery spend | `spend.ts` | wraps `record_grocery_spend`; idempotent on `external_ref`; window sums in integer cents; independent of projected spend and plan versions |
 | 10 | Measured vs projected contracts | `metrics.ts` | distinct types; neither is derived from the other |
+| 11 | Adaptive replan + accept | `planning.ts` | `replanActivePlan` previews (read-only); `acceptReplan` RECOMPUTES server-side from `ReplanOptions` and persists — never accepts client state; no double deduction; fixed window |
+| 12 | Validated price book | `pricebook.ts` | explicitly identified entries only; never from recipe cost; unknown required-purchase price stays confirmation-required |
 
 Errors use a discriminated `Result<T>` (`errors.ts`): `unauthenticated`,
 `validation` (with field map), `not_found`, `conflict` (stale version /
@@ -66,7 +68,9 @@ deployment, no Bedrock. Synthetic users were deleted afterward.
   conflict/compat tags, soft-delete filtering, undated-item exclusion, net
   quantities).
 - **Service integration tests** (`tests/data-layer/app-services.test.mjs`, as
-  signed-in synthetic users over the Data API): 45 pass — profile
+  signed-in synthetic users over the Data API): 45 pass at Phase 4.4.3 (now 40
+  after the 4.4.4 hardening restructured two assertions — see the 4.4.4 verified
+  results below) — profile
   validation/upsert-in-place/cross-user isolation; inventory create, metadata
   update, and refusal of quantity/unit changes; consumption record-once /
   over-consume rejected / non-canonical rejected; spend record / idempotent
@@ -77,37 +81,147 @@ deployment, no Bedrock. Synthetic users were deleted afterward.
 - **Engine regressions**: 162 pass, unchanged.
 - `npx tsc --noEmit`, `npx eslint src`, and `npm run build` all succeed.
 
-## Limitations and outstanding integration work (carried into Phase 4.4.4)
+## Phase 4.4.4 — security and integration verification
 
-- **Full replan service wiring is not implemented.** This phase provides
-  authoritative-state `get`/`persist` and read-only plan generation, but no
-  service entry point yet calls the engine's `replan()` with the stored prior
-  state and a batch of events, nor persists the resulting `authoritativeState`
-  as part of an accepted replan. Wiring `replan()` end to end — build events,
-  load prior state, run the engine, persist the new state against the plan — is
-  Phase 4.4.4 work.
-- **Pricing is a fallback, not a price book.** There is no dedicated price-book
-  table. `mapping.ts` derives prices from recipe `cost_per_serving` and accepts
-  caller-supplied `PriceBook` entries; an unknown price for a *required* purchase
-  makes that fill confirmation-required in the engine (never silently zero), so a
-  sparse price book is safe but incomplete. A real price book is future work.
-- **`server-only` boundary is structural, not per-file.** Only `context.ts`
-  carries `import 'server-only'`; the leaf services rely on being reachable only
-  through an `AppContext` (and the barrel re-exporting `getAppContext`) to stay
-  off the client bundle. If a future caller imports a leaf module directly
-  without going through the barrel or the context, the guard would not fire on
-  that file. Keep the barrel as the entry point.
-- **Possible confirmation concurrency gap.** `confirmPlan` does change detection
-  as a read (`currentBasis`) and then calls `confirm_plan`. Between the read and
-  the RPC, another request could change the inventory/profile/active plan. The
-  RPC still protects the hard invariants atomically (it re-checks the version
-  under a `FOR UPDATE` row lock and rejects stale versions and duplicates, so a
-  concurrent confirmation cannot produce two active plans or a partial write),
-  but the application-level **basis** check is not part of that transaction, so a
-  change that lands in that window would be caught only by the version check, not
-  by the basis comparison. This is acceptable for the single-user MVP; closing it
-  fully (e.g. carrying a basis token into the RPC, or an optimistic token column)
-  is noted for a later hardening pass.
+The four outstanding items below were addressed. No schema change was made.
+
+1. **Adaptive replan service (`replanActivePlan` / `acceptReplan`).** Runs the
+   real `replan()` engine against the active plan, the persisted authoritative
+   state, current database inventory, the owner's profile and recipes, and a
+   validated price book, inside a fixed budget-period window from a persisted
+   anchor. **Double deduction is prevented** by the single-channel model: the
+   database quantity is the source of truth and `record_consumption` already
+   decremented it atomically, so the snapshot is built from the net quantity and
+   every `consumption_events` row is marked as an already-processed event (its DB
+   id as `eventId`, with the engine's canonical consumption fingerprint). Because
+   those ids are in `processedEvents` and the snapshot already reflects them, the
+   engine never re-applies them — a replayed consumption is recognised and
+   skipped. Proposal generation is read-only; `acceptReplan` persists the new
+   authoritative state only when the caller accepts.
+
+2. **Pricing guarantee preserved.** Purchase prices come only from a **validated
+   price book** (`pricebook.ts`): entries must carry a non-empty ingredient name
+   (resolved to the allocator's canonical key), a canonical unit, and a
+   non-negative price with at most six decimals; invalid entries are rejected,
+   not coerced. A recipe's `cost_per_serving` is never used as an ingredient
+   purchase price (the engine does not read it for pricing, and the mapping no
+   longer offers any path that would turn it into one). An unknown price for a
+   required purchase stays confirmation-required (`priceShortage` returns null,
+   never zero), verified end to end.
+
+3. **Confirmation hardening (regenerate-and-match).** `confirmPlan` takes the
+   exact proposal-generation options, **deterministically regenerates the plan
+   server-side** from the authenticated context and current DB inputs, and
+   requires the submitted entries to match the engine's proposed assignment
+   (one entry per filled slot, same recipe per date, full coverage, no extras or
+   duplicates). Because the engine enforces dietary, budget, inventory, expiry,
+   and scheduling constraints during that regeneration, a valid-looking but
+   altered or constraint-violating entry set is rejected (`altered_entries`), and
+   the confirmed rows are written from the engine's decision rather than the
+   client's numbers. There are no unrestricted hand-adjusted plans. A forged or
+   stale basis is caught by the recomputed-basis comparison (`stale_basis`). No
+   signing infrastructure was added. The residual transaction-level concurrency
+   gap is unchanged and documented below.
+
+   **No client-supplied authoritative state (`acceptReplan`).** `acceptReplan`
+   takes only `ReplanOptions` (server-validated dates/anchor) — never an
+   authoritative-state payload. It recomputes the replan server-side via the same
+   `computeReplan` used by the read-only preview and persists the freshly
+   computed state. `persistAuthoritativeState` is no longer exported from the
+   service barrel, so there is no API surface through which a client could submit
+   state. A replan's only write is the single owner-scoped `replan_state` upsert
+   (it changes no `meal_plans`/`plan_entries` rows), so acceptance is one write
+   with no multi-step partial-write risk; if a future replan must also mutate the
+   plan, that has to move into one RPC transaction rather than ordered writes.
+
+   **Freshness hash coverage.** The proposal basis now hashes every planning
+   input: profile preferences, recipe **contents** (title, ingredients, tags,
+   cost, soft-delete) not just ids, inventory (quantity/unit/expiry/purchase/
+   storage/perishability), the actual grocery-spend ledger, the authoritative
+   replan state (snapshot version + processed-event fingerprints + ordering
+   ids), the period boundary, and the validated price-book inputs. A change to
+   any of these invalidates a proposal at confirmation.
+
+4. **Server-only boundaries strengthened.** Each authenticated leaf service
+   (`profile`, `inventory`, `planning`, `consumption`, `spend`) now calls
+   `assertServer()` (`server-guard.ts`) at module load, which throws if the
+   module is evaluated in a browser (a real `window` + `document`). This
+   complements the `server-only` import on `context.ts` with a Node-compatible
+   runtime guard on the leaves, while the pure helpers (`validation`, `period`,
+   `mapping`, `metrics`, `pricebook`, `errors`, `server-guard`) stay free of it
+   and independently testable.
+
+**Verified (Phase 4.4.4, after the code-only hardening):** pure unit tests 22
+pass; integration suites `data-layer` (34), `consumption-dedup` (8),
+`app-services` (40), and `replan-integration` (41) pass; engine regressions 162
+pass; `tsc`, `eslint`, and the production build succeed. Synthetic users were
+deleted afterward. (The `app-services` count dropped from 45 to 40 because the
+redundant direct-`persistAuthoritativeState` round-trip assertions were replaced
+by the `acceptReplan` path and the dedicated `replan-integration` suite.)
+
+**Project-wide total: 307 passing tests and assertions** — 162 engine
+unit/integration tests + 22 service-layer pure unit tests (184 `node:test`
+cases), plus 123 Data-API integration assertions (34 data-layer, 8
+consumption-ledger, 40 application-service, 41 adaptive-replan).
+
+### Concurrency control and the documented freshness non-guarantee
+
+**Decision (approved): no new migration, no `basis_token`, no triggers, no added
+schema.** A token stored on `meal_plans` cannot be transactionally invalidated
+by writes to the five input tables (`inventory_items`, `consumption_events`,
+`grocery_spend`, `recipes`, `profiles`) without a trigger on each — more
+complexity than the gap warrants — so that approach was dropped.
+
+What is guaranteed, atomically: `confirm_plan` runs under a `FOR UPDATE` row lock
+and, together with the `expected_version` check and the `one-active` partial
+unique index, guarantees no two active plans, no stale-version confirmation, no
+duplicate confirmation, and no partial write. **`meal_plans.version` is the
+authoritative, transactional concurrency control.**
+
+What is explicitly NOT guaranteed: the proposal-freshness comparison
+(regenerate-and-match plus the all-inputs basis hash) runs as reads immediately
+before the RPC, not inside its transaction. In the sub-millisecond window
+between those reads and the RPC, a concurrent write to an input table could land
+without being reflected in the comparison. The worst case is that a
+very-slightly-stale but otherwise valid plan is confirmed; it can never corrupt
+state, because every hard invariant above is enforced inside the transaction.
+For the single-user MVP (one writer per account) this window is not reachable in
+practice. Closing it transactionally would require re-deriving the basis inside
+`confirm_plan` in SQL (a migration), deferred until the app becomes genuinely
+multi-writer per account.
+
+### Carried forward to Phase 4.6 (interactive replan acceptance)
+
+When interactive replan acceptance is implemented in Phase 4.6, meal-plan
+changes and the authoritative-state update **must be applied consistently and
+atomically**. Today `acceptReplan` writes only the single owner-scoped
+`replan_state` row and changes no `meal_plans`/`plan_entries` rows, so it is one
+write with no partial-write risk. The moment acceptance also mutates the plan
+(for example, promoting a replanned plan version and writing its entries while
+updating `replan_state`), those writes must happen inside **one database
+transaction** — an RPC in the `confirm_plan`/`record_consumption` style — rather
+than as ordered Data-API writes. Ordered writes would reintroduce a partial-write
+window (a plan changed but its authoritative state not updated, or vice versa).
+This requirement is a precondition for Phase 4.6, not an optional optimization.
+
+The best-effort proposal-freshness limitation above is preserved as-is: Phase 4.6
+must not assume concurrent input changes are impossible, and should surface a
+"regenerate before confirming" path when the basis no longer matches.
+
+## Earlier limitations (Phase 4.4.3, now resolved or updated above)
+
+- **Full replan service wiring** — resolved in 4.4.4 (`replanActivePlan` /
+  `acceptReplan`; see above). A dedicated price-book *table* is still future
+  work, but pricing now goes through a validated price book rather than a recipe
+  cost fallback.
+- **`server-only` boundary** — strengthened in 4.4.4 with `assertServer()` on
+  every authenticated leaf service, in addition to `server-only` on `context.ts`.
+  The barrel remains the intended entry point.
+- **Confirmation concurrency gap** — unchanged at the transaction level by
+  decision (no migration). `meal_plans.version` remains the atomic concurrency
+  control; the proposal-freshness comparison is best-effort and NOT a
+  transaction-level guarantee. See "Concurrency control and the documented
+  freshness non-guarantee" above.
 - **Local-only, fresh-DB tests.** The integration suites assume a reset database
   per run (they insert fixtures and record once-only spend/plan versions) and
   verify against the local stack; behavior must be re-verified in a preview

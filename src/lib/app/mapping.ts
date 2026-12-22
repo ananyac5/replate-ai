@@ -7,8 +7,6 @@ import type {
   CandidateRecipe,
   ConfirmedInventoryBatch,
   OptimizerProfile,
-  PriceBook,
-  PriceBookEntry,
 } from '../engine/optimizer/index.ts'
 import type { UrgencyInput } from '../engine/urgency/index.ts'
 import type { Unit } from '../engine/allocation/units.ts'
@@ -77,6 +75,9 @@ export function toCandidateRecipe(row: RecipeRow): CandidateRecipe {
     })),
     conflictsWith: conflictsWith.length ? conflictsWith : undefined,
     compatibleWith: compatibleWith.length ? compatibleWith : undefined,
+    // Informational only. The engine never prices purchases from this field; it
+    // prices exclusively from OptimizerInput.priceBook. Carrying it here does not
+    // affect feasibility or confirmation-required behaviour.
     costPerServingDollars: row.cost_per_serving == null ? null : Number(row.cost_per_serving),
   }
 }
@@ -140,16 +141,8 @@ export function toConfirmedBatches(
   return { batches, excludedItemIds }
 }
 
-// ---- Price book ----
-// The MVP has no dedicated price-book table. Prices are derived per ingredient
-// from recipe cost_per_serving as a conservative fallback: a caller can supply
-// explicit entries to override. An unknown price for a required purchase makes
-// that fill confirmation-required in the engine (never silently zero), so a
-// sparse price book is safe.
-export function emptyPriceBook(): PriceBook {
-  return { entries: [] }
-}
-
-export function priceBookFrom(entries: PriceBookEntry[]): PriceBook {
-  return { entries }
-}
+// Price-book construction lives in ./pricebook.ts (validated, explicitly
+// identified entries only). It is intentionally NOT here: a recipe's
+// cost_per_serving is informational and must never be turned into an ingredient
+// purchase price, or the engine's confirmation-required guarantee for unknown
+// purchases would be silently defeated.

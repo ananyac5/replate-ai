@@ -34,6 +34,7 @@ From the repository root (so `node_modules` resolves):
 node tests/data-layer/data-layer.test.mjs        # confirm_plan, grocery_spend, replan_state
 node tests/data-layer/consumption-dedup.test.mjs # record_consumption no-double-deduct
 node tests/data-layer/app-services.test.mjs      # src/lib/app services end-to-end
+node tests/data-layer/replan-integration.test.mjs # adaptive replan, events, periods, isolation
 ```
 
 Each script prints `PASS`/`FAIL` per assertion and exits non-zero on any failure.
@@ -49,10 +50,19 @@ printf %s 'Test-Pass-443a!' | aws amplifygen3 local backend user create --email 
 printf %s 'Test-Pass-443b!' | aws amplifygen3 local backend user create --email p443b@test.local --name UserB
 ```
 
-Both `data-layer.test.mjs` and `app-services.test.mjs` assume a **clean
-database** per run (they insert fixtures and record once-only spend/plan
-versions). Re-running without `aws amplifygen3 local reset --yes` collides on
-unique indexes (plan version, spend external_ref) and on already-active plans.
+`replan-integration.test.mjs` (Phase 4.4.4) covers the adaptive replan service:
+actual consumption followed by replanning with no double deduction, state
+persistence across separate requests, duplicate/stale event rejection, fixed
+budget-period enforcement, cross-user isolation and unauthenticated rejection,
+tampered/stale proposal rejection, unknown-price and unknown-spending behaviour,
+and read-only proposal generation. Its users are `p444a@test.local` /
+`p444b@test.local` (passwords `Test-Pass-444a!` / `Test-Pass-444b!`).
+
+`data-layer.test.mjs`, `app-services.test.mjs`, and `replan-integration.test.mjs`
+each assume a **clean database** per run (they insert fixtures and record
+once-only spend/plan versions). Re-running without `aws amplifygen3 local reset
+--yes` collides on unique indexes (plan version, spend external_ref) and on
+already-active plans.
 
 The pure, SDK-free service logic (validation, period math, mapping, metrics) has
 its own unit tests at `src/lib/app/app.test.mts`, run with the engine suites:

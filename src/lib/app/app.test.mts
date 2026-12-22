@@ -21,6 +21,8 @@ import {
   type RecipeRow,
   type InventoryRow,
 } from './mapping.ts'
+import { buildValidatedPriceBook, emptyPriceBook } from './pricebook.ts'
+import { assertServer } from './server-guard.ts'
 
 // -------------------- validation --------------------
 
@@ -167,4 +169,62 @@ test('toConfirmedBatches excludes items without a confirmed expiry and keeps qua
   const carrot = batches.find((b) => b.itemId === 1)!
   assert.equal(carrot.quantity, 3) // quantity straight from the row, not doubled
   assert.equal(carrot.expiresOn, '2027-01-20')
+})
+
+// -------------------- price book (requirement 2) --------------------
+
+test('buildValidatedPriceBook accepts valid entries and resolves ingredient keys', () => {
+  const { priceBook, rejected } = buildValidatedPriceBook([
+    { ingredient: 'Carrots', unit: 'g', pricePerUnitDollars: 0.004 },
+  ])
+  assert.equal(rejected.length, 0)
+  assert.equal(priceBook.entries.length, 1)
+  // "Carrots" resolves to the same key the allocator uses ("carrot").
+  assert.equal(priceBook.entries[0].ingredientKey, 'carrot')
+  assert.equal(priceBook.entries[0].unit, 'g')
+})
+
+test('buildValidatedPriceBook rejects non-canonical unit, bad price, empty name', () => {
+  const { priceBook, rejected } = buildValidatedPriceBook([
+    { ingredient: 'onion', unit: 'gram', pricePerUnitDollars: 1 },
+    { ingredient: '', unit: 'g', pricePerUnitDollars: 1 },
+    { ingredient: 'salt', unit: 'g', pricePerUnitDollars: -1 },
+    { ingredient: 'sugar', unit: 'g', pricePerUnitDollars: 1.1234567 },
+  ])
+  assert.equal(priceBook.entries.length, 0)
+  assert.equal(rejected.length, 4)
+})
+
+test('buildValidatedPriceBook keeps the first of a duplicate (ingredientKey, unit)', () => {
+  const { priceBook, rejected } = buildValidatedPriceBook([
+    { ingredient: 'carrot', unit: 'g', pricePerUnitDollars: 0.004 },
+    { ingredient: 'Carrots', unit: 'g', pricePerUnitDollars: 0.009 },
+  ])
+  assert.equal(priceBook.entries.length, 1)
+  assert.equal(priceBook.entries[0].pricePerUnitDollars, 0.004)
+  assert.equal(rejected.length, 1)
+})
+
+test('emptyPriceBook has no entries (so unknown purchases stay confirmation-required)', () => {
+  assert.deepEqual(emptyPriceBook(), { entries: [] })
+})
+
+// -------------------- server guard (requirement 4) --------------------
+
+test('assertServer is a no-op under Node (no browser window+document)', () => {
+  assert.doesNotThrow(() => assertServer())
+})
+
+test('assertServer throws when a browser window and document are present', () => {
+  const g = globalThis as { window?: unknown; document?: unknown }
+  const hadWindow = 'window' in g
+  const hadDocument = 'document' in g
+  g.window = {}
+  g.document = {}
+  try {
+    assert.throws(() => assertServer(), /server-only|client\/browser/)
+  } finally {
+    if (!hadWindow) delete g.window
+    if (!hadDocument) delete g.document
+  }
 })

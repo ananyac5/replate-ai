@@ -1,8 +1,11 @@
 import type { AppContext } from './context.ts'
+import { assertServer } from './server-guard.ts'
 import { err, fromBackendError, ok, type Result } from './errors.ts'
 import { isBudgetPeriod, isDecimal, isValidDate } from './validation.ts'
 import { budgetWindow, isWithinWindow } from './period.ts'
 import type { BudgetPeriod } from '../engine/optimizer/index.ts'
+
+assertServer()
 
 // Service 9: actual grocery spending through record_grocery_spend, kept
 // independent of projected spending and meal-plan versions. The ledger has no
