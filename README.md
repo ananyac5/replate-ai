@@ -65,6 +65,7 @@ The engine is a set of pure, deterministic, dependency-free TypeScript modules u
 ## Technical Documentation
 
 - [Database and security testing](docs/database-testing.md) — migration inventory, verified security and functional results, and known testing limitations from the local Phase 2 and Phase 4.4.2 verification.
+- [Application services](docs/application-services.md) — the server-only service layer, its authentication and ownership model, the ten services, verified results, and outstanding integration work carried into later phases.
 - [Engine architecture and testing](docs/engine-testing.md) — engine modules and optimization objective, integration test scenarios, the tight-cap search-quality improvement, the authoritative-state caller contract, measured-vs-projected separation, and remaining limitations.
 
 ## Development Roadmap
@@ -79,6 +80,7 @@ The engine is a set of pure, deterministic, dependency-free TypeScript modules u
 - [x] Design system and reusable UI components
 - [x] Public landing page and authentication
 - [x] Essential database additions (durable replanning state, atomic plan confirmation, actual-spend ledger)
+- [x] Authenticated application service layer and engine data mapping
 - [ ] Interactive dashboard
 - [ ] Impact analytics
 - [ ] Application testing
@@ -91,6 +93,8 @@ RePlate AI is currently in active development.
 Local database and authentication implementation is complete: twelve SQL migrations have been successfully applied, defining nine relational database tables with owner-scoped row-level security. Local testing has verified authentication, cross-user data isolation, input validation, and atomic inventory transactions, including ledger write-path enforcement and account deletion cascades.
 
 The data layer has been extended for the application services with durable replanning state, an atomic plan-confirmation transaction that rejects stale versions and duplicate confirmations, and an actual-grocery-spend ledger kept independent of projected costs and meal-plan versions. These additions are covered by 42 passing database/data-layer tests run over the Data API as signed-in synthetic users.
+
+A server-only application service layer (`src/lib/app/`) now sits between the Data API and the engine. Every protected operation authenticates from the request session and runs under the signed-in user's row-level security scope; no client-supplied owner id or authoritative state is trusted, and dashboard reads and previews never persist plans. It provides profile and inventory management, fixed budget-period calculation from persisted anchors, database-to-engine mapping, read-only plan generation, atomic plan confirmation with change detection, durable authoritative-state persistence, and consumption and actual-spend recording through the hardened RPCs. The layer is covered by 16 pure unit tests and 45 service integration tests, with full replan wiring and a dedicated price book carried into later phases (see [application services](docs/application-services.md)).
 
 The Adaptive Food Rescue Engine is implemented as deterministic TypeScript with 162 passing engine tests covering urgency scoring, ingredient allocation, budget-constrained optimization, adaptive replanning, and end-to-end integration. The engine performs no database, network, or AI work.
 

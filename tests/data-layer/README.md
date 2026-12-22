@@ -31,11 +31,35 @@ aws amplifygen3 local reset --yes   # drops data + auth users, replays migration
 From the repository root (so `node_modules` resolves):
 
 ```sh
-node tests/data-layer/data-layer.test.mjs       # confirm_plan, grocery_spend, replan_state
+node tests/data-layer/data-layer.test.mjs        # confirm_plan, grocery_spend, replan_state
 node tests/data-layer/consumption-dedup.test.mjs # record_consumption no-double-deduct
+node tests/data-layer/app-services.test.mjs      # src/lib/app services end-to-end
 ```
 
 Each script prints `PASS`/`FAIL` per assertion and exits non-zero on any failure.
+
+`app-services.test.mjs` (Phase 4.4.3) exercises the server-only service layer in
+`src/lib/app/` against the local stack. It builds an `AppContext` from a real
+signed-in JWT (via `webTokenProvider`) exactly as `src/lib/app/context.ts` does,
+so the services run under the signed-in user's RLS scope. The two synthetic
+users it uses are `p443a@test.local` / `p443b@test.local`:
+
+```sh
+printf %s 'Test-Pass-443a!' | aws amplifygen3 local backend user create --email p443a@test.local --name UserA
+printf %s 'Test-Pass-443b!' | aws amplifygen3 local backend user create --email p443b@test.local --name UserB
+```
+
+Both `data-layer.test.mjs` and `app-services.test.mjs` assume a **clean
+database** per run (they insert fixtures and record once-only spend/plan
+versions). Re-running without `aws amplifygen3 local reset --yes` collides on
+unique indexes (plan version, spend external_ref) and on already-active plans.
+
+The pure, SDK-free service logic (validation, period math, mapping, metrics) has
+its own unit tests at `src/lib/app/app.test.mts`, run with the engine suites:
+
+```sh
+node --test src/lib/app/app.test.mts
+```
 
 ## Teardown
 

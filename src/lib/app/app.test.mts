@@ -1,0 +1,170 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import {
+  isCanonicalUnit,
+  isBudgetPeriod,
+  isStorage,
+  isValidDate,
+  isDecimal,
+  isInteger,
+  normalizeDietaryConstraints,
+  validateProfileUpdate,
+  validateInventoryItem,
+} from './validation.ts'
+import { budgetWindow, isWithinWindow, windowAnchorFor } from './period.ts'
+import {
+  toOptimizerProfile,
+  toCandidateRecipe,
+  toCandidateRecipes,
+  toConfirmedBatches,
+  type RecipeRow,
+  type InventoryRow,
+} from './mapping.ts'
+
+// -------------------- validation --------------------
+
+test('canonical unit / period / storage guards', () => {
+  assert.equal(isCanonicalUnit('g'), true)
+  assert.equal(isCanonicalUnit('gram'), false)
+  assert.equal(isBudgetPeriod('weekly'), true)
+  assert.equal(isBudgetPeriod('daily'), false)
+  assert.equal(isStorage('freezer'), true)
+  assert.equal(isStorage('fridge'), false)
+})
+
+test('isValidDate rejects impossible calendar dates', () => {
+  assert.equal(isValidDate('2027-01-05'), true)
+  assert.equal(isValidDate('2027-02-31'), false)
+  assert.equal(isValidDate('2027-13-01'), false)
+  assert.equal(isValidDate('not-a-date'), false)
+})
+
+test('isDecimal enforces scale and range', () => {
+  assert.equal(isDecimal(1.25, 2), true)
+  assert.equal(isDecimal(1.255, 2), false)
+  assert.equal(isDecimal(-1, 2, { min: 0 }), false)
+  assert.equal(isDecimal(Number.NaN, 2), false)
+  assert.equal(isDecimal(Infinity, 2), false)
+})
+
+test('isInteger enforces whole numbers and range', () => {
+  assert.equal(isInteger(2, { min: 1 }), true)
+  assert.equal(isInteger(0, { min: 1 }), false)
+  assert.equal(isInteger(1.5), false)
+})
+
+test('normalizeDietaryConstraints trims, lowercases, dedupes; rejects bad input', () => {
+  assert.deepEqual(normalizeDietaryConstraints(['Vegan', ' vegan ', 'dairy-free']), ['vegan', 'dairy-free'])
+  assert.deepEqual(normalizeDietaryConstraints([]), [])
+  assert.equal(normalizeDietaryConstraints('vegan'), null)
+  assert.equal(normalizeDietaryConstraints(['', 'x']), null)
+  assert.equal(normalizeDietaryConstraints([1 as unknown as string]), null)
+})
+
+test('validateProfileUpdate collects field errors', () => {
+  const good = validateProfileUpdate({ budgetAmount: 50, budgetPeriod: 'weekly', householdSize: 2, dietaryConstraints: ['vegan'] })
+  assert.deepEqual(good.errors, {})
+  assert.deepEqual(good.dietary, ['vegan'])
+
+  const bad = validateProfileUpdate({ budgetAmount: -1, budgetPeriod: 'daily', householdSize: 0, dietaryConstraints: 'x' })
+  assert.ok(bad.errors.budgetAmount)
+  assert.ok(bad.errors.budgetPeriod)
+  assert.ok(bad.errors.householdSize)
+  assert.ok(bad.errors.dietaryConstraints)
+})
+
+test('validateInventoryItem: canonical unit, quantity scale, date sanity', () => {
+  assert.deepEqual(validateInventoryItem({ name: 'apples', quantity: 5, unit: 'piece' }), {})
+  // zero quantity is allowed
+  assert.deepEqual(validateInventoryItem({ name: 'x', quantity: 0, unit: 'g' }), {})
+  const bad = validateInventoryItem({ name: '', quantity: 1.2345, unit: 'gram', purchasedAt: '2027-01-10', expiresOn: '2027-01-01' })
+  assert.ok(bad.name)
+  assert.ok(bad.quantity)
+  assert.ok(bad.unit)
+  assert.ok(bad.expiresOn) // expiry precedes purchase
+})
+
+// -------------------- period math --------------------
+
+test('budgetWindow: weekly window is 7 days from the fixed anchor', () => {
+  const w = budgetWindow('2027-01-04', 'weekly')
+  assert.equal(w.lengthDays, 7)
+  assert.equal(w.anchor, '2027-01-04')
+  assert.equal(w.endInclusive, '2027-01-10')
+  assert.equal(w.endExclusive, '2027-01-11')
+})
+
+test('budgetWindow: monthly window is 28 days', () => {
+  const w = budgetWindow('2027-01-01', 'monthly')
+  assert.equal(w.lengthDays, 28)
+  assert.equal(w.endExclusive, '2027-01-29')
+})
+
+test('budgetWindow throws on a malformed persisted anchor', () => {
+  assert.throws(() => budgetWindow('2027-02-31', 'weekly'))
+})
+
+test('isWithinWindow respects inclusive start and exclusive end', () => {
+  const w = budgetWindow('2027-01-04', 'weekly')
+  assert.equal(isWithinWindow('2027-01-04', w), true) // inclusive start
+  assert.equal(isWithinWindow('2027-01-10', w), true) // inclusive last day
+  assert.equal(isWithinWindow('2027-01-11', w), false) // exclusive end
+  assert.equal(isWithinWindow('2027-01-03', w), false)
+})
+
+test('windowAnchorFor fixes windows on whole-period boundaries, not on now()', () => {
+  // origin 2027-01-04 weekly: reference inside week 0 -> same anchor
+  assert.equal(windowAnchorFor('2027-01-09', '2027-01-04', 'weekly'), '2027-01-04')
+  // reference one day into week 1 -> next anchor, still exactly 7 days later
+  assert.equal(windowAnchorFor('2027-01-11', '2027-01-04', 'weekly'), '2027-01-11')
+  // reference before origin -> previous window
+  assert.equal(windowAnchorFor('2027-01-02', '2027-01-04', 'weekly'), '2026-12-28')
+})
+
+// -------------------- mapping --------------------
+
+test('toOptimizerProfile maps columns to engine profile', () => {
+  const p = toOptimizerProfile({ budget_amount: 60, budget_period: 'monthly', household_size: 3, dietary_constraints: ['vegan'] })
+  assert.deepEqual(p, { budgetAmount: 60, budgetPeriod: 'monthly', householdSize: 3, dietaryConstraints: ['vegan'] })
+})
+
+test('toCandidateRecipe parses ingredient quantities and conflict/compat tags', () => {
+  const row: RecipeRow = {
+    id: 7,
+    title: 'Soup',
+    ingredients: [{ name: 'carrot', quantity: '100', unit: 'g' }],
+    cost_per_serving: 2.5,
+    tags: ['conflicts:dairy-free', 'compatible:vegan', 'quick'],
+    deleted_at: null,
+  }
+  const c = toCandidateRecipe(row)
+  assert.equal(c.recipeId, 7)
+  assert.equal(c.ingredients[0].quantity, 100)
+  assert.deepEqual(c.conflictsWith, ['dairy-free'])
+  assert.deepEqual(c.compatibleWith, ['vegan'])
+  assert.equal(c.costPerServingDollars, 2.5)
+})
+
+test('toCandidateRecipes filters soft-deleted rows', () => {
+  const rows: RecipeRow[] = [
+    { id: 1, title: 'A', ingredients: [], cost_per_serving: 1, tags: [], deleted_at: null },
+    { id: 2, title: 'B', ingredients: [], cost_per_serving: 1, tags: [], deleted_at: '2027-01-01T00:00:00Z' },
+  ]
+  assert.deepEqual(toCandidateRecipes(rows).map((r) => r.recipeId), [1])
+})
+
+test('toConfirmedBatches excludes items without a confirmed expiry and keeps quantities net', () => {
+  const ref = '2027-01-05'
+  const rows: InventoryRow[] = [
+    { id: 1, name: 'carrot', quantity: 3, unit: 'piece', cost: 1, purchased_at: '2027-01-01', expires_on: '2027-01-20', storage: 'refrigerator', perishability_hint: 2 },
+    { id: 2, name: 'salt', quantity: 100, unit: 'g', cost: 1, purchased_at: '2027-01-01', expires_on: null, storage: 'pantry', perishability_hint: 0 },
+  ]
+  const { batches, excludedItemIds } = toConfirmedBatches(rows, ref)
+  const ids = batches.map((b) => b.itemId)
+  assert.ok(ids.includes(1), 'dated eligible item included')
+  assert.ok(excludedItemIds.includes(2), 'undated item excluded from optimizer batches')
+  const carrot = batches.find((b) => b.itemId === 1)!
+  assert.equal(carrot.quantity, 3) // quantity straight from the row, not doubled
+  assert.equal(carrot.expiresOn, '2027-01-20')
+})
