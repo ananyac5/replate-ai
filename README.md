@@ -76,6 +76,8 @@ The engine is a set of pure, deterministic, dependency-free TypeScript modules u
 - [x] Next.js and TypeScript scaffolding
 - [x] Database schema and authentication
 - [x] Adaptive Food Rescue Engine (urgency, allocation, optimization, adaptive replanning)
+- [x] Design system and reusable UI components
+- [x] Public landing page and authentication
 - [ ] Interactive dashboard
 - [ ] Impact analytics
 - [ ] Application testing
@@ -87,7 +89,17 @@ RePlate AI is currently in active development.
 
 Local database and authentication implementation is complete: eight SQL migrations have been successfully applied, defining seven relational database tables with owner-scoped row-level security. Local testing has verified authentication, cross-user data isolation, input validation, and atomic inventory transactions, including ledger write-path enforcement and account deletion cascades.
 
-The Adaptive Food Rescue Engine is implemented as deterministic TypeScript with 162 passing engine tests covering urgency scoring, ingredient allocation, budget-constrained optimization, adaptive replanning, and end-to-end integration. The engine performs no database, network, or AI work; persistence and the user interface are the next steps, and cloud deployment is pending.
+The Adaptive Food Rescue Engine is implemented as deterministic TypeScript with 162 passing engine tests covering urgency scoring, ingredient allocation, budget-constrained optimization, adaptive replanning, and end-to-end integration. The engine performs no database, network, or AI work.
+
+The user interface is underway. A design system of reusable, accessible components (CSS Modules, no runtime UI dependencies) backs a responsive public landing page and the authentication experience. Sign-up, login, logout, and protected-route guards are integrated with the Amplify Gen 3 backend using the browser-safe publishable configuration; the backend URL and publishable key are the only backend values exposed to the browser, and no privileged credential is ever shipped to the client. The interactive dashboard, inventory, planner, and impact analytics, and cloud deployment, are the next steps.
+
+### Authentication
+
+Authentication uses the Amplify Gen 3 backend sign-in SDK (`backend.auth.signUp.email` / `signIn.email` / `signOut` / `getSession`). Sessions are stored in a first-party cookie so a server-side guard (`createServerAuth`) can protect application routes. The protected app layout **fails closed in production**: a production runtime always requires a valid session, so an unconfigured backend denies access rather than previewing protected screens. A render-without-session "preview mode" exists only in local development when the backend environment variables are absent, so the UI stays reviewable before the backend is deployed.
+
+Local authentication verification (against the local Amplify backend only, using the publishable configuration) confirmed: successful sign-up and login; incorrect-password rejection; session persistence via `getSession`; logout and session clearing; a cross-origin CORS preflight that permits the app origin with credentials and issues a session cookie; and a protected route (`/dashboard`) returning a redirect to `/login` when no session is present. All temporary test users were deleted afterward and none remain.
+
+Still requiring a manual pass before production: an interactive end-to-end browser click-through (sign up, land on the dashboard, reload to confirm persistence, log out, confirm the redirect) in a real browser — the automated verification covered the SDK contract and the browser-equivalent HTTP exchange, not a scripted UI click-through.
 
 ### Known limitations
 

@@ -1,0 +1,224 @@
+.main {
+  display: flex;
+  flex-direction: column;
+}
+
+/* hero */
+.hero {
+  max-width: 1120px;
+  margin: 0 auto;
+  width: 100%;
+  padding: var(--space-8) var(--space-5) var(--space-7);
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: var(--space-6);
+  align-items: center;
+}
+
+.heroContent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.heroTitle {
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.heroLead {
+  font-size: var(--text-lg);
+  color: var(--color-muted);
+  max-width: 54ch;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.heroNote {
+  font-size: var(--text-sm);
+  color: var(--color-faint);
+}
+
+.heroArt {
+  display: flex;
+  justify-content: center;
+}
+
+.plateSvg {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  filter: drop-shadow(0 20px 40px rgba(23, 63, 53, 0.12));
+}
+
+/* section helpers */
+.sectionTitle {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  margin-bottom: var(--space-4);
+}
+
+.sectionLead {
+  font-size: var(--text-lg);
+  color: var(--color-muted);
+  max-width: 60ch;
+}
+
+/* problem */
+.problem {
+  background: var(--color-mint);
+  border-top: 1px solid #d2dccb;
+  border-bottom: 1px solid #d2dccb;
+}
+.problemGrid {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-5);
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: var(--space-6);
+  align-items: start;
+}
+.painList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.painList li {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+.painList strong {
+  color: var(--color-forest);
+}
+
+/* features */
+.features {
+  max-width: 1120px;
+  margin: 0 auto;
+  width: 100%;
+  padding: var(--space-8) var(--space-5);
+}
+.featureGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+.featureCard {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.featureKicker {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-sage);
+}
+.featureTitle {
+  font-size: var(--text-xl);
+  font-weight: 650;
+}
+.featureBody {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  line-height: var(--leading-normal);
+}
+
+/* how it works */
+.how {
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+}
+.how .sectionTitle {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-5) 0;
+}
+.steps {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) var(--space-8);
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-5);
+}
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.stepNum {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-forest);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-2);
+}
+.stepTitle {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.stepBody {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+/* cta */
+.cta {
+  max-width: 1120px;
+  margin: 0 auto;
+  width: 100%;
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ctaTitle {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+}
+.ctaLead {
+  font-size: var(--text-lg);
+  color: var(--color-muted);
+  max-width: 50ch;
+}
+
+@media (max-width: 860px) {
+  .hero,
+  .problemGrid {
+    grid-template-columns: 1fr;
+  }
+  .heroArt {
+    order: -1;
+  }
+  .plateSvg {
+    max-width: 240px;
+  }
+}

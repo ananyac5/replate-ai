@@ -60,13 +60,13 @@ export function Showcase() {
     <ToastProvider>
       <main className={styles.page}>
         <header className={styles.hero}>
-          <Badge tone="sage" dot>
-            Design system · Phase 4.2
+          <Badge tone="amber" dot>
+            Design preview · temporary until Phase 4.7
           </Badge>
           <h1 className={styles.heroTitle}>RePlate AI component library</h1>
           <p className={styles.heroLead}>
-            A temporary showcase to verify tokens, typography, and primitives before building real screens.
-            Presentation only — no data, no authentication.
+            A temporary design preview to verify tokens, typography, and primitives. This page will be
+            replaced by the real interactive guest demo in Phase 4.7. Presentation only — no data, no authentication.
           </p>
         </header>
 

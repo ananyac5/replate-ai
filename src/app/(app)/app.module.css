@@ -1,0 +1,118 @@
+.shell {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-line);
+  padding: var(--space-5) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.sidebarBrand {
+  padding: var(--space-2);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.navLink {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-muted);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.navLink:hover {
+  background: var(--color-mint);
+  color: var(--color-forest);
+}
+
+.sidebarFoot {
+  margin-top: auto;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.previewBanner {
+  background: rgba(233, 182, 92, 0.18);
+  border-bottom: 1px solid rgba(233, 182, 92, 0.5);
+  color: #7a560f;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: var(--space-3) var(--space-5);
+}
+
+.main {
+  padding: var(--space-6) var(--space-5);
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* mobile bottom tab bar */
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+  }
+  .nav {
+    display: none;
+  }
+  .sidebarFoot {
+    margin-top: 0;
+    margin-left: auto;
+  }
+  .main {
+    padding: var(--space-5) var(--space-4);
+    padding-bottom: calc(var(--space-8) + 56px);
+  }
+  .tabbar {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-line);
+    z-index: 30;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 12px 4px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+  .tab:hover {
+    color: var(--color-forest);
+  }
+}

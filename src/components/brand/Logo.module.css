@@ -1,0 +1,24 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wordmark {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-forest);
+}
+
+.wordmark.onDark {
+  color: #fff;
+}
+
+.ai {
+  color: var(--color-sage);
+  margin-left: 2px;
+}
+.onDark .ai {
+  color: var(--color-amber);
+}
