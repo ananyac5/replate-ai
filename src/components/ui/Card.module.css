@@ -1,0 +1,53 @@
+.card {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--color-line);
+}
+
+.padded {
+  padding: var(--space-5);
+}
+
+.surface {
+  background: var(--color-surface);
+}
+
+.mint {
+  background: var(--color-mint);
+  border-color: #d2dccb;
+}
+
+.forest {
+  background: var(--color-forest);
+  color: #fff;
+  border-color: transparent;
+}
+.forest .title {
+  color: #fff;
+}
+.forest .subtitle {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.subtitle {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.action {
+  flex-shrink: 0;
+}

@@ -1,0 +1,37 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-forest);
+}
+
+.track {
+  height: 10px;
+  background: var(--color-mint);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width var(--dur) var(--ease);
+}
+
+.sage {
+  background: var(--color-sage);
+}
+.amber {
+  background: var(--color-amber);
+}
+.danger {
+  background: var(--color-danger);
+}
+.forest {
+  background: var(--color-forest);
+}

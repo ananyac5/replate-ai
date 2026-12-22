@@ -1,0 +1,44 @@
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tablist {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--color-mint);
+  border-radius: var(--radius-pill);
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tab {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 8px 16px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.tab:hover {
+  color: var(--color-forest);
+}
+
+.active {
+  background: var(--color-surface);
+  color: var(--color-forest);
+  box-shadow: var(--shadow-card);
+}
+
+.panel {
+  outline: none;
+}

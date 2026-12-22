@@ -1,0 +1,37 @@
+.region {
+  position: fixed;
+  bottom: var(--space-5);
+  right: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  z-index: 60;
+  max-width: calc(100vw - 2 * var(--space-5));
+}
+
+.toast {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: #fff;
+  animation: slideIn var(--dur) var(--ease);
+}
+
+.info {
+  background: var(--color-forest);
+}
+.success {
+  background: var(--color-sage);
+}
+.danger {
+  background: var(--color-danger);
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
