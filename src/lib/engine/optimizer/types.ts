@@ -54,6 +54,11 @@ export interface OptimizerInput {
   referenceDate: string
   planHorizonDays?: number
   nodeCap?: number
+  // Optional, backward-compatible stability hint: a map of slotId -> recipeId
+  // representing the previous plan's assignment. Consulted ONLY as a tie-break
+  // strictly after feasibility, coverage, urgency, and spend, and before the
+  // deterministic id ordering. Absent, the optimizer behaves exactly as before.
+  stabilityHint?: Record<string, string | number>
 }
 
 // Inventory for the optimizer must carry a confirmed expiry date so the
@@ -97,6 +102,11 @@ export interface OptimizedPlan {
   searchExhausted: boolean
   nodesEvaluated: number
   confirmationAlternatives: SlotDecision[]
+  // True only when a stabilityHint was supplied AND the winning assignment
+  // retained a hinted slot that the deterministic id tie-break alone would have
+  // changed — i.e. retention demonstrably affected the winner. False when no hint
+  // was given or retention made no difference.
+  stabilityApplied: boolean
   warnings: string[]
   explanation: string
 }

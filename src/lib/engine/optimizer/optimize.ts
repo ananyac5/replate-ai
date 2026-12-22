@@ -329,7 +329,10 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
     filled: number           // feasibly filled slots (fully-priced, in-budget)
     urgency: number
     spend: bigint            // sum of priced purchases (cents); always ≤ budget
+    retained: number         // slots whose chosen recipe matches the stability hint
   }
+  const stabilityHint = input.stabilityHint ?? {}
+  const hasHint = Object.keys(stabilityHint).length > 0
   // Flagged per-slot alternatives: a slot for which every candidate recipe would
   // require an unpriced purchase or push spend over budget. Collected separately
   // so they never enter the primary feasible search.
@@ -348,7 +351,22 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
   // the primary plan is always feasible. Unpriced and over-budget slot-fills are
   // recorded separately as confirmation alternatives and never displace it, so a
   // feasible partial plan always outranks an infeasible fuller one.
+  //   5. retention tie-break: prefer assignments matching the stability hint
+  //      (more retained slots), strictly after spend and before id ordering.
+  //   6. deterministic tie-break on the chosen-recipe id sequence.
   function better(a: Assignment, b: Assignment | null): boolean {
+    if (b === null) return true
+    if (a.filled !== b.filled) return a.filled > b.filled
+    if (a.urgency !== b.urgency) return a.urgency > b.urgency
+    if (a.spend !== b.spend) return a.spend < b.spend
+    if (a.retained !== b.retained) return a.retained > b.retained
+    const as = a.chosen.map((c) => (c ? idKey(c.recipeId) : '-')).join(',')
+    const bs = b.chosen.map((c) => (c ? idKey(c.recipeId) : '-')).join(',')
+    return as < bs
+  }
+  // Companion comparator WITHOUT the retention tie-break, used to detect whether
+  // retention demonstrably changed the winner (stabilityApplied).
+  function betterNoRetention(a: Assignment, b: Assignment | null): boolean {
     if (b === null) return true
     if (a.filled !== b.filled) return a.filled > b.filled
     if (a.urgency !== b.urgency) return a.urgency > b.urgency
@@ -361,6 +379,7 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
   let nodesEvaluated = 0
   let capHit = false
   let best: Assignment | null = null
+  let bestNoRetention: Assignment | null = null
   const sortedRecipeIds = [...validRecipes]
     .map((r) => idKey(r.recipeId))
     .sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))
@@ -376,12 +395,16 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
   ): Assignment {
     let filled = 0
     let urgency = 0
-    for (const c of chosen) {
-      if (c === null) continue
+    let retained = 0
+    chosen.forEach((c, i) => {
+      if (c === null) return
       urgency += c.urgencyUtil
       filled += 1
-    }
-    return { chosen: [...chosen], filled, urgency, spend }
+      const slotKey = idKey(orderedSlots[i].slotId)
+      const hinted = stabilityHint[slotKey]
+      if (hinted !== undefined && idKey(hinted) === idKey(c.recipeId)) retained += 1
+    })
+    return { chosen: [...chosen], filled, urgency, spend, retained }
   }
 
   // The primary search extends a path only with FEASIBLE options: a recipe whose
@@ -399,6 +422,7 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
     if (slotIndex === orderedSlots.length) {
       const candidate = scoreLeaf(chosen, spend)
       if (better(candidate, best)) best = candidate
+      if (betterNoRetention(candidate, bestNoRetention)) bestNoRetention = candidate
       return
     }
     const options: Array<EvaluatedSlotRecipe | null> = [null]
@@ -436,9 +460,17 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
   // Seed with the all-empty assignment: it is always feasible (zero purchase,
   // within any non-negative budget), so a feasible fallback exists even when the
   // node cap (e.g. nodeCap=1) halts the search before any filled leaf is scored.
-  best = { chosen: orderedSlots.map(() => null), filled: 0, urgency: 0, spend: BigInt('0') }
+  best = { chosen: orderedSlots.map(() => null), filled: 0, urgency: 0, spend: BigInt('0'), retained: 0 }
+  bestNoRetention = best
 
   search(0, new Map(baseRemaining), [], BigInt('0'))
+
+  // Retention demonstrably changed the winner only when a hint was supplied and
+  // the retention-aware winner differs from the no-retention winner.
+  const stabilityApplied =
+    hasHint &&
+    best.chosen.map((c) => (c ? idKey(c.recipeId) : '-')).join(',') !==
+      (bestNoRetention as Assignment).chosen.map((c) => (c ? idKey(c.recipeId) : '-')).join(',')
 
   const searchExhausted = !capHit
   // Optimal within bounds only when the search space was fully enumerated.
@@ -501,6 +533,7 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
     nodesEvaluated,
     searchExhausted,
     optimalWithinBounds,
+    stabilityApplied,
     warnings,
   })
 }
@@ -522,6 +555,7 @@ function emptyPlan(reason: string, budgetCents: bigint, warnings: string[]): Opt
     searchExhausted: true,
     nodesEvaluated: 0,
     confirmationAlternatives: [],
+    stabilityApplied: false,
     warnings: [...warnings, reason],
     explanation: reason,
   }
@@ -531,6 +565,7 @@ interface BuildMeta {
   nodesEvaluated: number
   searchExhausted: boolean
   optimalWithinBounds: boolean
+  stabilityApplied: boolean
   warnings: string[]
 }
 
@@ -652,6 +687,7 @@ function buildPlan(
     },
     balances: buildBalances(validInventory, consumedByBatch),
     optimalWithinBounds: meta.optimalWithinBounds,
+    stabilityApplied: meta.stabilityApplied,
     searchExhausted: meta.searchExhausted,
     nodesEvaluated: meta.nodesEvaluated,
     confirmationAlternatives,
