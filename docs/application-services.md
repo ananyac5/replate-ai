@@ -159,10 +159,11 @@ deleted afterward. (The `app-services` count dropped from 45 to 40 because the
 redundant direct-`persistAuthoritativeState` round-trip assertions were replaced
 by the `acceptReplan` path and the dedicated `replan-integration` suite.)
 
-**Project-wide total: 307 passing tests and assertions** — 162 engine
-unit/integration tests + 22 service-layer pure unit tests (184 `node:test`
-cases), plus 123 Data-API integration assertions (34 data-layer, 8
-consumption-ledger, 40 application-service, 41 adaptive-replan).
+**Project-wide total (through Phase 4.5): 331 passing tests and assertions** —
+162 engine unit/integration tests + 24 service-layer pure unit tests (186
+`node:test` cases), plus 145 Data-API integration assertions (34 data-layer, 8
+consumption-ledger, 40 application-service, 41 adaptive-replan, 22
+screen-service). `tsc`, `eslint`, and the production build succeed.
 
 ### Concurrency control and the documented freshness non-guarantee
 
@@ -226,6 +227,40 @@ must not assume concurrent input changes are impossible, and should surface a
   per run (they insert fixtures and record once-only spend/plan versions) and
   verify against the local stack; behavior must be re-verified in a preview
   environment before production. See `tests/data-layer/README.md`.
-- **Not wired to any route.** The services are server-only code; no dashboard,
-  inventory, or settings screen calls them yet (UI is a later phase), so the
-  application's route set is unchanged.
+- **Wired to screens as of Phase 4.5.** The dashboard, inventory, and settings
+  screens call these services from server components and Next.js server actions
+  (`src/app/(app)/`). Reads use `getAppContext()` directly; mutations go through
+  `'use server'` actions that authenticate, delegate to the services, and
+  revalidate. The server-only services, the Data-API client, and the session JWT
+  stay on the server. The meal planner remains unwired (a placeholder route)
+  pending the planner phase.
+
+## Phase 4.5 — authenticated screens
+
+Three screens consume the service layer, with no new migration or dependency:
+
+- **Dashboard** (`/dashboard`): reads only. Shows a greeting, the measured
+  grocery spend and remaining budget for the fixed period (labelled *Measured*),
+  ingredients to use soon from the urgency engine (labelled *Estimate*), an
+  active-plan summary, and new-user empty states. It never calls plan
+  generation/confirmation/replan, so it never creates or persists a plan.
+- **Inventory** (`/inventory`): owner-scoped create, metadata edit, remove, and
+  consumption recording. Quantity and unit are not editable (they change only
+  through `record_consumption`); `removeInventoryItem` deletes within the owner's
+  RLS scope and surfaces a conflict when consumption history exists
+  (`ON DELETE RESTRICT`), preserving history. Search, storage filter, and urgency
+  sort are client-side over the server-provided rows.
+- **Settings** (`/settings`): validated budget, household size, dietary
+  preferences, and budget-period choice through `upsertProfile`, and shows the
+  current fixed budget-period boundaries.
+
+Fixed budget-period anchors are derived (no stored column) from a constant
+project origin plus the server's reference date via `anchor.ts` + the pure
+`period.ts` window math. The engine's "monthly" is a 28-day period and is
+labelled as such, not a calendar month.
+
+Verified by the `screens-integration` suite (22 assertions: profile save/read +
+anchor derivation, measured spend within the fixed window, inventory
+create/edit/quantity-immutability, remove with and without history, cross-user
+isolation, unauthenticated rejection) and by manual browser review on the local
+stack.

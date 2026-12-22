@@ -72,16 +72,29 @@
 }
 
 @media (max-width: 860px) {
+  /* Switch the shell from a two-column grid to a plain vertical stack. As a
+     single-column grid with min-height:100vh, the sidebar row could be stretched
+     to fill leftover vertical space, producing a tall white header band. A flex
+     column sizes the header to its content and lets the main content follow
+     immediately beneath it. */
   .shell {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
   }
   .sidebar {
     position: static;
     height: auto;
+    flex: 0 0 auto;         /* compact: never grow to fill height */
     flex-direction: row;
     align-items: center;
     gap: var(--space-4);
     padding: var(--space-3) var(--space-4);
+  }
+  .sidebarBrand {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;             /* the row padding already spaces the bar */
   }
   .nav {
     display: none;
@@ -90,9 +103,13 @@
     margin-top: 0;
     margin-left: auto;
   }
+  .content {
+    flex: 1 1 auto;
+  }
   .main {
     padding: var(--space-5) var(--space-4);
-    padding-bottom: calc(var(--space-8) + 56px);
+    /* leave room for the fixed bottom tab bar + the device safe-area inset */
+    padding-bottom: calc(var(--space-6) + 56px + env(safe-area-inset-bottom));
   }
   .tabbar {
     display: flex;
@@ -103,6 +120,7 @@
     background: var(--color-surface);
     border-top: 1px solid var(--color-line);
     z-index: 30;
+    padding-bottom: env(safe-area-inset-bottom);
   }
   .tab {
     flex: 1;

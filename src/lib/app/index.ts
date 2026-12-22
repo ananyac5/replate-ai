@@ -16,6 +16,7 @@ export {
   getInventoryItem,
   createInventoryItem,
   updateInventoryMetadata,
+  removeInventoryItem,
 } from './inventory.ts'
 export type { InventoryMetadataUpdate } from './inventory.ts'
 
@@ -52,6 +53,8 @@ export type { PriceInput, PriceBookBuildResult } from './pricebook.ts'
 
 export { budgetWindow, isWithinWindow, windowAnchorFor } from './period.ts'
 export type { BudgetWindow } from './period.ts'
+
+export { currentPeriodAnchor, todayUtc, PERIOD_ORIGIN } from './anchor.ts'
 
 export type { ProjectedMetrics, MeasuredMetrics, PlanMetrics } from './metrics.ts'
 

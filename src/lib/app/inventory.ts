@@ -124,3 +124,30 @@ export async function updateInventoryMetadata(
   if (!data) return err('not_found', `inventory item ${id} not found`)
   return ok(data as InventoryRow)
 }
+
+// Removes an inventory item the caller owns. RLS scopes the delete to the owner.
+// An item that has recorded consumption history cannot be deleted: the
+// consumption_events composite foreign key is ON DELETE RESTRICT, so the backend
+// refuses it (surfaced as a conflict). That is intentional — history is
+// preserved; the caller should record what happened to the item (used / expired
+// / discarded) through recordConsumption rather than erasing it.
+export async function removeInventoryItem(ctx: AppContext, id: number): Promise<Result<void>> {
+  if (!Number.isInteger(id) || id <= 0) return err('validation', 'id must be a positive integer')
+  const { data, error } = await ctx.db
+    .from('inventory_items')
+    .delete()
+    .eq('id', id)
+    .select('id')
+  if (error) {
+    const mapped = fromBackendError(error, 'could not remove the item')
+    if (mapped.code === 'conflict') {
+      return err('conflict', 'this item has recorded consumption history and cannot be deleted; record what happened to it instead', { cause: mapped.cause })
+    }
+    return { ok: false, error: mapped }
+  }
+  // An RLS-scoped delete of a non-owned/absent row affects no rows.
+  if (!Array.isArray(data) || data.length === 0) {
+    return err('not_found', `inventory item ${id} not found`)
+  }
+  return ok(undefined)
+}

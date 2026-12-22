@@ -23,6 +23,7 @@ import {
 } from './mapping.ts'
 import { buildValidatedPriceBook, emptyPriceBook } from './pricebook.ts'
 import { assertServer } from './server-guard.ts'
+import { currentPeriodAnchor, PERIOD_ORIGIN } from './anchor.ts'
 
 // -------------------- validation --------------------
 
@@ -227,4 +228,26 @@ test('assertServer throws when a browser window and document are present', () =>
     if (!hadWindow) delete g.window
     if (!hadDocument) delete g.document
   }
+})
+
+// -------------------- period anchor (dashboard/settings) --------------------
+
+test('currentPeriodAnchor is deterministic and aligns weekly windows to the origin Monday', () => {
+  // PERIOD_ORIGIN (2024-01-01) is a Monday. A weekly anchor is always a Monday.
+  const a = currentPeriodAnchor('weekly', '2027-01-06') // a Wednesday
+  assert.equal(a, '2027-01-04') // the Monday of that week
+  // Idempotent: a reference already on an anchor returns itself.
+  assert.equal(currentPeriodAnchor('weekly', a), a)
+  // Same reference always yields the same anchor (no now()).
+  assert.equal(currentPeriodAnchor('weekly', '2027-01-06'), '2027-01-04')
+})
+
+test('currentPeriodAnchor tiles monthly (28-day) windows forward from the origin', () => {
+  // Monthly windows are 28 days; anchors are origin + k*28 days.
+  const a1 = currentPeriodAnchor('monthly', PERIOD_ORIGIN)
+  assert.equal(a1, PERIOD_ORIGIN)
+  const a2 = currentPeriodAnchor('monthly', '2024-01-28') // still window 0 (origin..+27)
+  assert.equal(a2, PERIOD_ORIGIN)
+  const a3 = currentPeriodAnchor('monthly', '2024-01-29') // first day of window 1
+  assert.equal(a3, '2024-01-29')
 })
