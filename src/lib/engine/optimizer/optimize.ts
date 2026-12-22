@@ -412,19 +412,37 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
   // Unpriced or over-budget fills are recorded as confirmation alternatives and
   // never become part of a scored assignment, so the primary plan is always
   // feasible and a feasible partial plan always outranks an infeasible fuller one.
+  // Score a (possibly partial) prefix as a complete assignment by leaving every
+  // not-yet-decided slot unfilled. Unfilled slots are always feasible, so this
+  // is a valid candidate. Scoring prefixes keeps a FEASIBLE incumbent current
+  // throughout the search, so a cap that truncates before a full leaf is reached
+  // still returns the best feasible evaluated choices rather than the empty seed.
+  // It adds no candidate evaluations (it only reuses already-evaluated choices).
+  function nextSpendOf(spend: bigint, option: EvaluatedSlotRecipe): bigint {
+    return option.purchaseCents === null ? spend : spend + option.purchaseCents
+  }
+
+  function consider(chosen: Array<EvaluatedSlotRecipe | null>, spend: bigint): void {
+    const padded =
+      chosen.length === orderedSlots.length
+        ? chosen
+        : [...chosen, ...orderedSlots.slice(chosen.length).map(() => null)]
+    const candidate = scoreLeaf(padded, spend)
+    if (better(candidate, best)) best = candidate
+    if (betterNoRetention(candidate, bestNoRetention)) bestNoRetention = candidate
+  }
+
   function search(
     slotIndex: number,
     remaining: Map<string, bigint>,
     chosen: Array<EvaluatedSlotRecipe | null>,
     spend: bigint,
   ): void {
+    // Record the current prefix as a feasible incumbent before descending, so
+    // progress is preserved even if the cap halts the search mid-branch.
+    consider(chosen, spend)
     if (capHit) return
-    if (slotIndex === orderedSlots.length) {
-      const candidate = scoreLeaf(chosen, spend)
-      if (better(candidate, best)) best = candidate
-      if (betterNoRetention(candidate, bestNoRetention)) bestNoRetention = candidate
-      return
-    }
+    if (slotIndex === orderedSlots.length) return
     const options: Array<EvaluatedSlotRecipe | null> = [null]
     for (const rid of sortedRecipeIds) {
       // Strictly enforce the cap BEFORE spending an evaluation.
@@ -443,6 +461,10 @@ export function optimizeMealPlan(input: OptimizerInput): OptimizedPlan {
         continue
       }
       options.push(evaluated)
+      // Record this feasible choice as an incumbent prefix immediately, so a
+      // just-evaluated feasible meal improves the incumbent even if the cap
+      // halts the search before this branch is descended. No extra evaluations.
+      consider([...chosen, evaluated], nextSpendOf(spend, evaluated))
     }
     for (const option of options) {
       if (option === null) {

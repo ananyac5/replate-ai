@@ -55,16 +55,17 @@ The application is designed around Amplify-managed infrastructure, authenticatio
 
 ## Adaptive Food Rescue Engine
 
-The engine is a set of pure, deterministic, dependency-free TypeScript modules under `src/lib/engine/`, each unit-tested with Node's built-in test runner (125 passing engine tests across four suites):
+The engine is a set of pure, deterministic, dependency-free TypeScript modules under `src/lib/engine/`, each unit-tested with Node's built-in test runner (162 passing engine tests across five suites, including an end-to-end integration suite):
 
 - **Urgency scoring** (`urgency/`) — normalized 0–100 expiration urgency from time-to-expiry, perishability, and storage, with expired-item exclusion and explainable components.
 - **Ingredient allocation** (`allocation/`) — conservative name matching, exact rational unit conversion within compatible families, urgency-ordered multi-batch allocation, and simulated balances that never double-count inventory.
-- **Budget-constrained optimization** (`optimizer/`) — a lexicographic objective (hard feasibility → meal coverage → urgency-weighted utilization → minimum spend → deterministic tie-break) over shared inventory, with exact integer-cent arithmetic and unknown prices treated as confirmation-required rather than free.
+- **Budget-constrained optimization** (`optimizer/`) — a lexicographic objective (hard feasibility → meal coverage → urgency-weighted utilization → minimum spend → existing-meal retention → deterministic ID tie-break) over shared inventory, with exact integer-cent arithmetic. Unknown prices for a *required purchase* make that fill confirmation-required rather than free, while fully covered unpriced inventory remains usable at no cost.
 - **Adaptive replanning** (`replanning/`) — recomputes only the remaining horizon in response to inventory, consumption, skipped-meal, budget, dietary, and urgency events; preserves completed meals and recorded consumption; folds events deterministically with cross-replan idempotency and conflict detection; diffs previous and proposed plans into retained/replaced/removed/added changes with evidence-based explanations; and separates projected savings from measured outcomes.
 
 ## Technical Documentation
 
 - [Database and security testing](docs/database-testing.md) — migration inventory, verified security and functional results, and known testing limitations from the local Phase 2 verification.
+- [Engine architecture and testing](docs/engine-testing.md) — engine modules and optimization objective, integration test scenarios, the tight-cap search-quality improvement, the authoritative-state caller contract, measured-vs-projected separation, and remaining limitations.
 
 ## Development Roadmap
 
@@ -86,15 +87,16 @@ RePlate AI is currently in active development.
 
 Local database and authentication implementation is complete: eight SQL migrations have been successfully applied, defining seven relational database tables with owner-scoped row-level security. Local testing has verified authentication, cross-user data isolation, input validation, and atomic inventory transactions, including ledger write-path enforcement and account deletion cascades.
 
-The Adaptive Food Rescue Engine is implemented as deterministic TypeScript with 125 passing engine tests covering urgency scoring, ingredient allocation, budget-constrained optimization, and adaptive replanning. The engine performs no database, network, or AI work; persistence and the user interface are the next steps, and cloud deployment is pending.
+The Adaptive Food Rescue Engine is implemented as deterministic TypeScript with 162 passing engine tests covering urgency scoring, ingredient allocation, budget-constrained optimization, adaptive replanning, and end-to-end integration. The engine performs no database, network, or AI work; persistence and the user interface are the next steps, and cloud deployment is pending.
 
 ### Known limitations
 
-- Optimization uses a bounded search governed by a node cap. When the cap is reached, the result is the best feasible assignment found so far, reported honestly with `optimalWithinBounds: false` rather than as a guaranteed optimum; replanning explanations affected by a capped search are explicitly marked incomplete.
-- The brute-force correctness oracle used in tests covers single-mass-ingredient instances; broader oracle coverage and search-quality hardening are reserved for a later phase.
+- Optimization uses a bounded search governed by a node cap. The search keeps a feasible incumbent current from each evaluated choice, so a cap that truncates the search still returns the best feasible assignment it discovered; it may still return an empty plan if no feasible choice is discovered within the cap. It reports `optimalWithinBounds: false` rather than claiming a guaranteed optimum, and replanning explanations affected by a capped search are explicitly marked incomplete.
+- The brute-force correctness oracle used in tests covers single-/dual-mass-ingredient instances; broader oracle coverage across all unit families is future work.
 - Dietary matching is exact-tag only and never asserts allergy safety; recipes with undeclared compatibility are excluded from automatic recommendation pending user confirmation.
-- Ingredient prices are caller-supplied; unknown prices are treated as confirmation-required, never as zero cost.
+- Ingredient prices are caller-supplied. An unknown price for a *required purchase* makes that fill confirmation-required, never zero cost; fully covered unpriced inventory remains usable at no cost.
 - Projected savings and waste-prevention figures are estimates, kept separate from measured outcomes, which come only from recorded consumption and actual spend.
+- The budget-period horizon is measured from the current reference date, not from a fixed original period start. When the reference date advances, a slot past the original period end can be accepted if it falls within the period length of the new reference date; enforcing fixed period boundaries is the caller's responsibility (see [engine testing](docs/engine-testing.md)).
 
 ## Hackathon
 
