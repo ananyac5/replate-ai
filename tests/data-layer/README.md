@@ -1,0 +1,53 @@
+# Data-layer Data-API tests (Phase 4.4.2)
+
+Functional tests for the schema additions in migrations
+`20261222173315`–`20261222173952`: the `replan_state` table, the `grocery_spend`
+ledger, and the `confirm_plan` / `record_grocery_spend` RPCs.
+
+These run against the **local** Amplify Gen 3 stack only, over the Data API, as
+real signed-in synthetic users so that row-level security applies (the admin SQL
+login bypasses RLS and is not used for functional assertions).
+
+## Setup
+
+Start the local stack, then create the two synthetic users the tests sign in as:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+printf %s 'Test-Pass-442a!' | aws amplifygen3 local backend user create --email p442a@test.local --name AliceA
+printf %s 'Test-Pass-442b!' | aws amplifygen3 local backend user create --email p442b@test.local --name BobB
+```
+
+`data-layer.test.mjs` assumes a clean database (each run inserts plan/recipe
+fixtures). Start from a fresh state with:
+
+```sh
+aws amplifygen3 local reset --yes   # drops data + auth users, replays migrations
+# then recreate the users above
+```
+
+## Run
+
+From the repository root (so `node_modules` resolves):
+
+```sh
+node tests/data-layer/data-layer.test.mjs       # confirm_plan, grocery_spend, replan_state
+node tests/data-layer/consumption-dedup.test.mjs # record_consumption no-double-deduct
+```
+
+Each script prints `PASS`/`FAIL` per assertion and exits non-zero on any failure.
+
+## Teardown
+
+```sh
+aws amplifygen3 local backend user delete --email p442a@test.local --yes
+aws amplifygen3 local backend user delete --email p442b@test.local --yes
+```
+
+## Notes
+
+- The local stack surfaces PL/pgSQL `RAISE` as either a PostgREST error body
+  (`P0001`) or `res.error`; the tests classify rejection by `res.error`, not by
+  HTTP status (see `docs/database-testing.md`).
+- These assertions must be re-run against a preview environment before any
+  production deployment; policy behaviour is only verified locally here.
