@@ -1,28 +1,19 @@
-/* RePlate AI design tokens — sustainability startup palette.
-   Light by design; no auto dark-mode switch for the MVP. */
-:root {
-  /* brand palette */
-  --color-forest: #173f35;
-  --color-sage: #4e8065;
-  --color-mint: #e4ede0;
-  --color-cream: #f8f7f2;
-  --color-amber: #e9b65c;
+/* RePlate AI structural design tokens.
+ *
+ * COLOUR tokens are no longer defined here — they live in themes.css, which sets
+ * the same variable names per [data-theme] so the whole app re-skins on theme
+ * switch. This file keeps the theme-independent structure: radii, spacing, the
+ * type scale, motion, elevation defaults, and shared colour roles that are
+ * constant across themes (danger on the light themes). themes.css is imported
+ * after this file (see layout) so its per-theme values win.
+ */
 
-  /* semantic roles */
-  --color-ink: #173f35;          /* primary text on light surfaces */
-  --color-muted: #5b6b63;        /* secondary text */
-  --color-faint: #8a988f;        /* tertiary / captions */
-  --color-surface: #ffffff;
-  --color-bg: var(--color-cream);
-  --color-line: #e2e6df;         /* hairline borders */
+:root {
+  /* Shared, theme-independent colour roles (light themes). The dark theme
+     (Midnight Kitchen) overrides danger + cream in its own block in themes.css. */
+  --color-cream: #f8f7f2;
   --color-danger: #b4532a;
   --color-danger-bg: #f7e6dd;
-  --color-ok: var(--color-sage);
-
-  /* urgency scale maps engine 0-100 scores */
-  --urgency-low: var(--color-sage);
-  --urgency-med: var(--color-amber);
-  --urgency-high: var(--color-danger);
 
   /* radii */
   --radius-sm: 8px;
@@ -40,14 +31,17 @@
   --space-7: 48px;
   --space-8: 64px;
 
-  /* elevation */
+  /* elevation (theme-independent defaults; the dark theme overrides these) */
   --shadow-card: 0 1px 2px rgba(23, 63, 53, 0.06), 0 8px 24px rgba(23, 63, 53, 0.06);
   --shadow-pop: 0 4px 10px rgba(23, 63, 53, 0.1), 0 20px 48px rgba(23, 63, 53, 0.14);
-  --ring: 0 0 0 3px rgba(78, 128, 101, 0.4);
+  /* --ring is defined per theme in themes.css (accent-driven, always visible). */
 
   /* typography */
   --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Expressive editorial display family (self-hosted via next/font, build-time;
+     no runtime external dependency). Falls back to a serif stack. */
+  --font-serif: var(--font-fraunces), "Iowan Old Style", Georgia, "Times New Roman", serif;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -129,6 +123,15 @@ a {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Expressive editorial display type — available as a utility now; individual
+   screens adopt it in later Phase 4.7 steps (foundation only here). */
+.displayType {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
 }
 
 /* Screen-reader-only utility for accessible labels. */

@@ -89,13 +89,28 @@ The engine is a set of pure, deterministic, dependency-free TypeScript modules u
 - [ ] Impact analytics
 - [ ] AWS Amplify deployment
 
-### Planned Phase 4.7 — visual and experience redesign
+### Phase 4.7 — visual and experience redesign
 
-- Distinctive visual redesign that moves beyond the functional MVP styling.
-- User-selectable color themes, with the preference remembered locally in the browser.
-- Dark mode, with accessible contrast maintained across every theme.
-- Original icons and illustrations in place of the current emoji placeholders.
-- Improved dashboard hierarchy, navigation, typography, spacing, and responsive polish.
+Product identity: a premium digital cookbook combined with an intelligent, caring
+kitchen companion, built on four pillars — interactive, homey, personalized, and
+effortless.
+
+- [x] **Theme foundation (4.7.1):** six selectable themes (Matcha Kitchen —
+  provisional default, Blueberry Jam, Peach Cobbler, Lavender Tea, Sunday
+  Morning, Midnight Kitchen) with accessible, derived semantic tokens; instant
+  switching remembered locally; no flash or hydration mismatch; WCAG AA contrast;
+  keyboard-accessible picker with visible focus; reduced-motion support; an
+  editorial display face (Fraunces, self-hosted) paired with Geist body. A
+  development-only preview lives at `/theme-preview`.
+- [ ] Distinctive visual redesign of the application screens on the new tokens.
+- [ ] Original icons and illustrations in place of the current emoji placeholders.
+- [ ] Improved hierarchy, navigation, typography, spacing, and responsive polish.
+
+**Approved upcoming features (documented, not yet implemented):** Little Kitchen
+Notes; personalized greetings; swipeable recipe discovery; favorites; a personal
+cookbook; quick-add groceries; minimal onboarding; interactive shopping lists;
+step-by-step cooking mode; timers; and gentle micro-interactions. These build on
+the theme foundation and the redesigned components in later Phase 4.7 steps.
 
 ### Planned Phase 4.8 — interactive guest demonstration
 

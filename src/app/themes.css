@@ -1,0 +1,164 @@
+/* RePlate AI theme foundation (Phase 4.7.1).
+ *
+ * Six selectable themes. Each supplies three palette seeds — a light tint, a
+ * deep ink, and a mid accent — from which accessible semantic tokens are
+ * derived. Themes override the SAME variable names the existing components and
+ * CSS Modules already consume (--color-bg, --color-surface, --color-ink,
+ * --color-muted, --color-faint, --color-line, --color-sage, --color-forest,
+ * --color-mint, --color-amber, plus urgency/danger), so switching the
+ * data-theme attribute re-skins the whole app with no component changes.
+ *
+ * Contrast: body text uses the deep ink on the light tint / surfaces, which
+ * meets WCAG AA for normal text in every theme below (verified in the report).
+ * Urgency, warning, and error keep distinct, meaningful hues in every theme —
+ * they are NOT recoloured to the palette, so a danger never reads as "on brand".
+ *
+ * The attribute lives on <html data-theme="..."> and is set before paint by an
+ * inline script (see ThemeScript), so there is no flash or hydration mismatch.
+ */
+
+:root,
+[data-theme='matcha'] {
+  /* Matcha Kitchen — provisional default */
+  --seed-tint: #e7ecdf;
+  --seed-ink: #35472d;
+  --seed-accent: #738b59;
+
+  --color-bg: #eef1e8;
+  --color-surface: #ffffff;
+  --color-surface-2: #e7ecdf;
+  --color-ink: #2b3a24;         /* deepened for AA on surface */
+  --color-forest: #2b3a24;
+  --color-muted: #4f5e43;
+  --color-faint: #657359;        /* AA-normal on surface (5.06:1) */
+  --color-line: #d7dece;
+  --color-sage: #5c7544;        /* darkened accent for AA text/links */
+  --color-accent: #738b59;
+  --color-mint: #dde6d1;
+  --color-amber: #b07d2a;
+}
+
+[data-theme='blueberry'] {
+  /* Blueberry Jam */
+  --seed-tint: #dee8f0;
+  --seed-ink: #30465d;
+  --seed-accent: #6d87a5;
+
+  --color-bg: #e8eff5;
+  --color-surface: #ffffff;
+  --color-surface-2: #dee8f0;
+  --color-ink: #26384b;
+  --color-forest: #26384b;
+  --color-muted: #47586b;
+  --color-faint: #62748a;        /* AA-normal on surface (4.79:1) */
+  --color-line: #cedbe6;
+  --color-sage: #4a6a8f;
+  --color-accent: #6d87a5;
+  --color-mint: #d3e0ec;
+  --color-amber: #b0742a;
+}
+
+[data-theme='peach'] {
+  /* Peach Cobbler */
+  --seed-tint: #f5e3d8;
+  --seed-ink: #714a3d;
+  --seed-accent: #b97760;
+
+  --color-bg: #f8ece3;
+  --color-surface: #ffffff;
+  --color-surface-2: #f5e3d8;
+  --color-ink: #5c3b30;
+  --color-forest: #5c3b30;
+  --color-muted: #7a5447;
+  --color-faint: #8f6757;        /* AA-normal on surface (4.95:1) */
+  --color-line: #ecd7c8;
+  --color-sage: #a85f48;         /* accent as link/CTA, AA on surface */
+  --color-accent: #b97760;
+  --color-mint: #f0ddd0;
+  --color-amber: #a9712a;
+}
+
+[data-theme='lavender'] {
+  /* Lavender Tea */
+  --seed-tint: #ede4f3;
+  --seed-ink: #584369;
+  --seed-accent: #9479ab;
+
+  --color-bg: #f0e9f5;
+  --color-surface: #ffffff;
+  --color-surface-2: #ede4f3;
+  --color-ink: #483457;
+  --color-forest: #483457;
+  --color-muted: #665277;
+  --color-faint: #836f93;        /* AA-normal on surface (4.51:1) */
+  --color-line: #e0d3ec;
+  --color-sage: #7a5c93;
+  --color-accent: #9479ab;
+  --color-mint: #e5d8ef;
+  --color-amber: #9a6f2c;
+}
+
+[data-theme='sunday'] {
+  /* Sunday Morning */
+  --seed-tint: #f5ecdd;
+  --seed-ink: #59432c;
+  --seed-accent: #a17d46;
+
+  --color-bg: #f6eedf;
+  --color-surface: #ffffff;
+  --color-surface-2: #f5ecdd;
+  --color-ink: #4a3722;
+  --color-forest: #4a3722;
+  --color-muted: #6c543a;
+  --color-faint: #84694a;        /* AA-normal on surface (5.12:1) */
+  --color-line: #e9dcc6;
+  --color-sage: #846233;         /* warm brown-gold accent, AA on surface */
+  --color-accent: #a17d46;
+  --color-mint: #efe3cf;
+  --color-amber: #9a6a1f;
+}
+
+[data-theme='midnight'] {
+  /* Midnight Kitchen — dark theme (light text on dark surfaces) */
+  --seed-tint: #191e1b;
+  --seed-ink: #f0ebdd;
+  --seed-accent: #91aa79;
+
+  --color-bg: #121613;
+  --color-surface: #1f2622;
+  --color-surface-2: #283029;
+  --color-ink: #f0ebdd;
+  --color-forest: #f0ebdd;
+  --color-muted: #c3c6ba;
+  --color-faint: #93998b;
+  --color-line: #333c35;
+  --color-sage: #a8c08f;         /* light accent for AA text on dark */
+  --color-accent: #91aa79;
+  --color-mint: #283029;
+  --color-amber: #e0b35e;
+
+  /* Dark-theme overrides for roles that assume a light base. */
+  --color-cream: #121613;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, 0.5), 0 20px 48px rgba(0, 0, 0, 0.55);
+  --color-danger: #e8906a;
+  --color-danger-bg: #3a241b;
+  color-scheme: dark;
+}
+
+/* Semantic roles shared across all themes. Urgency / warning / error keep
+ * meaningful hues (not palette-tinted). These apply on top of the per-theme
+ * blocks above; the dark theme overrides danger specifics in its own block. */
+:root {
+  --color-ok: var(--color-sage);
+  --urgency-low: var(--color-sage);
+  --urgency-med: var(--color-amber);
+  --urgency-high: var(--color-danger);
+  --focus-ring-color: var(--color-accent);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+/* The accent-driven focus ring recomputed per theme so it is always visible. */
+[data-theme] {
+  --ring: 0 0 0 3px color-mix(in srgb, var(--color-accent) 48%, transparent);
+}
