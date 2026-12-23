@@ -2,7 +2,7 @@
 
 The server-only application service layer in `src/lib/app/` bridges the Amplify
 Gen 3 Data API and the Adaptive Food Rescue Engine, under the signed-in user's
-row-level security scope. It reuses the existing twelve migrations, nine tables,
+row-level security scope. It builds on fifteen migrations and ten tables,
 hardened RPCs, and the unchanged engine. No new dependencies, no schema changes,
 no cloud deployment.
 
@@ -159,6 +159,12 @@ deleted afterward. (The `app-services` count dropped from 45 to 40 because the
 redundant direct-`persistAuthoritativeState` round-trip assertions were replaced
 by the `acceptReplan` path and the dedicated `replan-integration` suite.)
 
+**Project-wide total (through Phase 4.6): 399 passing tests and assertions** —
+162 engine unit/integration tests + 28 service-layer pure unit tests (190
+`node:test` cases), plus 209 Data-API integration assertions (34 data-layer, 8
+consumption-ledger, 41 application-service, 41 adaptive-replan, 22
+screen-service, 63 planner). `tsc`, `eslint`, and the production build succeed.
+
 **Project-wide total (through Phase 4.5): 331 passing tests and assertions** —
 162 engine unit/integration tests + 24 service-layer pure unit tests (186
 `node:test` cases), plus 145 Data-API integration assertions (34 data-layer, 8
@@ -193,21 +199,16 @@ multi-writer per account.
 
 ### Carried forward to Phase 4.6 (interactive replan acceptance)
 
-When interactive replan acceptance is implemented in Phase 4.6, meal-plan
-changes and the authoritative-state update **must be applied consistently and
-atomically**. Today `acceptReplan` writes only the single owner-scoped
-`replan_state` row and changes no `meal_plans`/`plan_entries` rows, so it is one
-write with no partial-write risk. The moment acceptance also mutates the plan
-(for example, promoting a replanned plan version and writing its entries while
-updating `replan_state`), those writes must happen inside **one database
-transaction** — an RPC in the `confirm_plan`/`record_consumption` style — rather
-than as ordered Data-API writes. Ordered writes would reintroduce a partial-write
-window (a plan changed but its authoritative state not updated, or vice versa).
-This requirement is a precondition for Phase 4.6, not an optional optimization.
+Interactive replan acceptance (Phase 4.6) applies the revised plan entries **and**
+the authoritative-state update **atomically** through the `accept_replan` RPC
+(Migration 13) — a single transaction that promotes the replanned version, writes
+its entries, and upserts `replan_state` together, with no ordered Data-API writes
+and no partial-write window. This satisfied the precondition recorded here.
 
-The best-effort proposal-freshness limitation above is preserved as-is: Phase 4.6
-must not assume concurrent input changes are impossible, and should surface a
-"regenerate before confirming" path when the basis no longer matches.
+The best-effort proposal-freshness limitation above is preserved as-is: the code
+does not assume concurrent input changes are impossible, and surfaces a
+"regenerate before confirming" path when the basis no longer matches. It remains
+a best-effort (not transaction-level) guarantee.
 
 ## Earlier limitations (Phase 4.4.3, now resolved or updated above)
 
@@ -264,3 +265,90 @@ anchor derivation, measured spend within the fixed window, inventory
 create/edit/quantity-immutability, remove with and without history, cross-user
 isolation, unauthenticated rejection) and by manual browser review on the local
 stack.
+
+## Phase 4.6 — intelligent meal planner
+
+The planner (`/planner`) wires the engine to the UI end to end. Three additive
+migrations were added (13–15; the twelve earlier ones are unchanged).
+
+**Starter catalog (Migration 14, `ensure_starter_recipes` RPC).** A curated
+16-recipe catalog (vegetarian, vegan, pescatarian, and other options; servings,
+prep time, canonical-unit ingredients, dietary conflict/compat tags, and
+estimated — not live — prices) is copied into the signed-in user's own rows
+(`source='seed'`) on request. The RPC is `SECURITY DEFINER`, takes a per-owner
+transaction-level advisory lock, seeds only when the user has zero seed recipes,
+validates every recipe with the existing `recipe_ingredients_valid`, caps catalog
+size, and never touches user-created recipes — so repeat and concurrent calls are
+safe no-ops. The estimated price book is built through `buildValidatedPriceBook`;
+unpriced ingredients stay confirmation-required (never free). Fresh canonical
+forms (`tomato`, `spinach`, `milk`) are used so a realistic fridge is actually
+matched and rescued — the engine never substitutes canned for fresh.
+
+**Generate → review → confirm.** `generatePlanProposal` is read-only and persists
+nothing. The optimizer is given the **remaining** budget (cap minus measured
+spend for the fixed window), not the original cap. The proposal surfaces real
+recipe detail, per-meal inventory allocations and purchase requirements, an
+aggregated shopping list, all slots in date order (including unfilled, with an
+honest reason that distinguishes a complete search from a bounded one), and
+separate measured/projected budget figures. Confirmation deterministically
+regenerates and matches (Phase 4.4.4).
+
+**Adaptive replanning (Migration 13, `accept_replan` RPC).** A read-only preview
+shows the diff before an explicit acceptance. Acceptance applies the revised plan
+entries **and** the authoritative replan state in one transaction: the RPC
+validates ownership, locks the plan row, rejects a stale active-plan version and
+a non-advancing authoritative snapshot (so a concurrent acceptance cannot
+overwrite newer state), and rejects a new assignment on a past date (locked
+completed slots excepted). Measured spend for the fixed window is read from the
+`grocery_spend` ledger and passed to `replan()` as the known other-spend, so the
+remaining budget is known rather than "unknown"; an explicit caller value is
+still honored, preserving the engine's genuine unknown-spend safeguard.
+
+**Durable meal completion (Migration 15, `meal_completions` + `complete_meal`
+RPC).** Completion and its inventory consumption are recorded together in one
+transaction, keyed per owner and **slot date** (not plan id), so completion
+identity survives replanning and plan-version changes and the same meal can never
+be recorded — or deducted — twice. A per-owner-per-date advisory lock serializes
+repeated and concurrent completion, so inventory is deducted **exactly once**.
+Completed slots are preserved across replan (including meals cooked before their
+scheduled date) by locking them in the engine; the UI shows a persistent "Cooked"
+status and disables re-completion and skipping. Completion records **no** grocery
+spending — spending stays independent.
+
+Verified by the `planner-integration` suite (63 assertions), including the two
+defects manual review surfaced: repeated/concurrent completion deducts inventory
+exactly once; recorded spending feeds the replan remaining budget (no false
+"unknown spend" / mass removal). Also covered: completion ownership/slot/recipe
+validation and cross-user rejection, completed-slot preservation across replan
+(incl. cooked-early), urgent-ingredient (expiring spinach/milk) prioritization,
+and that an accepted revision matches the explicitly previewed assignment.
+
+### Phase 4.6 limitations and outstanding checks
+
+- **Historical duplicate-consumption evidence is preserved, not reversed.** The
+  review account's earlier double-completion (rice 500 → 300 → 100 g, with two
+  `used` events) is left exactly as recorded: the rice quantity was not restored
+  and the consumption history was not backfilled or edited. New completions are
+  idempotent, but completion idempotency keys on the slot date and does not
+  reconcile pre-existing ad-hoc `record_consumption` events made outside the
+  completion path.
+- **Best-effort input freshness (unchanged).** `meal_plans.version` is the atomic
+  concurrency control; the proposal-freshness comparison (regenerate-and-match
+  plus the all-inputs basis hash) runs as reads just before the RPC and is NOT a
+  transaction-level guarantee. The code does not claim concurrent input changes
+  are impossible.
+- **Completion-versus-replanning concurrency not yet exhaustively verified.**
+  `complete_meal` and `accept_replan` are each individually atomic and
+  serialized (advisory locks; the `FOR UPDATE` plan-row lock). A completion that
+  lands concurrently with a replan acceptance is expected to be preserved by the
+  completed-slot locking, but the interleaving of the two RPCs under true
+  contention has not been load-tested; this remains an outstanding verification
+  item before production.
+- **Completion requires an active-plan slot.** Only a meal that is a slot in the
+  current active plan can be marked cooked (the RPC validates slot + recipe); a
+  meal from an archived version is not completable, though its date-keyed
+  completion still blocks re-completion.
+- **Servings/instructions for custom recipes are not persisted** (no column);
+  they display only for catalog-matched titles. The 16-recipe catalog improves
+  but does not exhaust fresh-ingredient rescue coverage. The engine's "monthly"
+  remains a 28-day period with a 7-day planning horizon, labelled honestly.

@@ -31,10 +31,12 @@ aws amplifygen3 local reset --yes   # drops data + auth users, replays migration
 From the repository root (so `node_modules` resolves):
 
 ```sh
-node tests/data-layer/data-layer.test.mjs        # confirm_plan, grocery_spend, replan_state
-node tests/data-layer/consumption-dedup.test.mjs # record_consumption no-double-deduct
-node tests/data-layer/app-services.test.mjs      # src/lib/app services end-to-end
-node tests/data-layer/replan-integration.test.mjs # adaptive replan, events, periods, isolation
+node tests/data-layer/data-layer.test.mjs          # confirm_plan, grocery_spend, replan_state
+node tests/data-layer/consumption-dedup.test.mjs   # record_consumption no-double-deduct
+node tests/data-layer/app-services.test.mjs        # src/lib/app services end-to-end
+node tests/data-layer/replan-integration.test.mjs  # adaptive replan, events, periods, isolation
+node tests/data-layer/screens-integration.test.mjs # dashboard/inventory/settings services
+node tests/data-layer/planner-integration.test.mjs # planner: catalog, completion, replan accept (self-cleaning)
 ```
 
 Each script prints `PASS`/`FAIL` per assertion and exits non-zero on any failure.

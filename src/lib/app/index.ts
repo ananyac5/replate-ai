@@ -32,6 +32,8 @@ export {
   getAuthoritativeState,
   replanActivePlan,
   acceptReplan,
+  completeMeal,
+  getCompletedDates,
 } from './planning.ts'
 // persistAuthoritativeState is intentionally NOT exported: the only sanctioned
 // way to persist authoritative state is acceptReplan, which recomputes it
@@ -46,10 +48,21 @@ export type {
   ConfirmResult,
   ReplanOptions,
   ReplanProposal,
+  AcceptReplanResult,
+  RecipeDetail,
+  ShoppingListLine,
+  BudgetBreakdown,
+  CompleteMealInput,
+  CompleteMealResult,
 } from './planning.ts'
 
 export { buildValidatedPriceBook, emptyPriceBook } from './pricebook.ts'
 export type { PriceInput, PriceBookBuildResult } from './pricebook.ts'
+
+export { ensureStarterRecipes, starterPriceBook } from './catalog.ts'
+export type { EnsureStarterResult } from './catalog.ts'
+export { STARTER_RECIPES, STARTER_PRICES } from './starter-recipes.ts'
+export type { StarterRecipe, StarterIngredient, StarterPrice } from './starter-recipes.ts'
 
 export { budgetWindow, isWithinWindow, windowAnchorFor } from './period.ts'
 export type { BudgetWindow } from './period.ts'

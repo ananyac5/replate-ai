@@ -26,6 +26,7 @@ export interface RecipeRow {
   title: string
   ingredients: Array<{ name: string; quantity: string; unit: string }>
   cost_per_serving: number
+  prep_minutes: number
   tags: string[]
   deleted_at: string | null
 }

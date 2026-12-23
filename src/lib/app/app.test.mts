@@ -24,6 +24,8 @@ import {
 import { buildValidatedPriceBook, emptyPriceBook } from './pricebook.ts'
 import { assertServer } from './server-guard.ts'
 import { currentPeriodAnchor, PERIOD_ORIGIN } from './anchor.ts'
+import { STARTER_RECIPES, STARTER_PRICES } from './starter-recipes.ts'
+import { isCanonicalUnit as isUnit } from '../engine/allocation/index.ts'
 
 // -------------------- validation --------------------
 
@@ -138,6 +140,7 @@ test('toCandidateRecipe parses ingredient quantities and conflict/compat tags', 
     title: 'Soup',
     ingredients: [{ name: 'carrot', quantity: '100', unit: 'g' }],
     cost_per_serving: 2.5,
+    prep_minutes: 10,
     tags: ['conflicts:dairy-free', 'compatible:vegan', 'quick'],
     deleted_at: null,
   }
@@ -151,8 +154,8 @@ test('toCandidateRecipe parses ingredient quantities and conflict/compat tags', 
 
 test('toCandidateRecipes filters soft-deleted rows', () => {
   const rows: RecipeRow[] = [
-    { id: 1, title: 'A', ingredients: [], cost_per_serving: 1, tags: [], deleted_at: null },
-    { id: 2, title: 'B', ingredients: [], cost_per_serving: 1, tags: [], deleted_at: '2027-01-01T00:00:00Z' },
+    { id: 1, title: 'A', ingredients: [], cost_per_serving: 1, prep_minutes: 5, tags: [], deleted_at: null },
+    { id: 2, title: 'B', ingredients: [], cost_per_serving: 1, prep_minutes: 5, tags: [], deleted_at: '2027-01-01T00:00:00Z' },
   ]
   assert.deepEqual(toCandidateRecipes(rows).map((r) => r.recipeId), [1])
 })
@@ -250,4 +253,59 @@ test('currentPeriodAnchor tiles monthly (28-day) windows forward from the origin
   assert.equal(a2, PERIOD_ORIGIN)
   const a3 = currentPeriodAnchor('monthly', '2024-01-29') // first day of window 1
   assert.equal(a3, '2024-01-29')
+})
+
+// -------------------- starter catalog (Phase 4.6) --------------------
+
+test('starter catalog is a curated 12–16 recipe set', () => {
+  assert.ok(STARTER_RECIPES.length >= 12 && STARTER_RECIPES.length <= 16, `got ${STARTER_RECIPES.length}`)
+})
+
+test('every starter recipe has valid structure, canonical units, positive quantities', () => {
+  const slugs = new Set<string>()
+  for (const r of STARTER_RECIPES) {
+    assert.ok(r.slug && !slugs.has(r.slug), `duplicate or missing slug: ${r.slug}`)
+    slugs.add(r.slug)
+    assert.ok(r.title.length > 0, `title for ${r.slug}`)
+    assert.ok(r.servings >= 1, `servings for ${r.slug}`)
+    assert.ok(r.prepMinutes >= 0, `prep for ${r.slug}`)
+    assert.ok(r.instructions.length > 20, `instructions for ${r.slug}`)
+    assert.equal(Number(r.costPerServing.toFixed(2)), r.costPerServing, `cost scale for ${r.slug}`)
+    assert.ok(r.costPerServing >= 0, `cost for ${r.slug}`)
+    assert.ok(r.ingredients.length > 0, `ingredients for ${r.slug}`)
+    for (const ing of r.ingredients) {
+      assert.ok(ing.name.trim().length > 0, `ingredient name in ${r.slug}`)
+      assert.ok(typeof ing.quantity === 'number' && ing.quantity > 0, `ingredient qty in ${r.slug}`)
+      assert.ok(isUnit(ing.unit), `canonical unit ${ing.unit} in ${r.slug}`)
+    }
+  }
+})
+
+test('starter catalog covers vegetarian and vegan options with dietary tags', () => {
+  const hasVegetarian = STARTER_RECIPES.some((r) => r.tags.includes('compatible:vegetarian'))
+  const hasVegan = STARTER_RECIPES.some((r) => r.tags.includes('compatible:vegan'))
+  assert.ok(hasVegetarian, 'at least one vegetarian')
+  assert.ok(hasVegan, 'at least one vegan')
+  // A vegan recipe must also be tagged vegetarian-compatible (superset).
+  for (const r of STARTER_RECIPES) {
+    if (r.tags.includes('compatible:vegan')) {
+      assert.ok(r.tags.includes('compatible:vegetarian'), `${r.slug}: vegan implies vegetarian`)
+    }
+  }
+})
+
+test('starter prices are valid and build a non-empty validated price book', () => {
+  for (const p of STARTER_PRICES) {
+    assert.ok(p.ingredient.trim().length > 0)
+    assert.ok(isUnit(p.unit), `canonical unit ${p.unit}`)
+    assert.ok(p.pricePerUnitDollars >= 0 && Number.isFinite(p.pricePerUnitDollars))
+    assert.ok(/^\d+(\.\d{1,6})?$/.test(String(p.pricePerUnitDollars)), `price scale ${p.pricePerUnitDollars}`)
+  }
+  // No duplicate (ingredient, unit) pairs.
+  const keys = new Set<string>()
+  for (const p of STARTER_PRICES) {
+    const k = `${p.ingredient}|${p.unit}`
+    assert.ok(!keys.has(k), `duplicate price ${k}`)
+    keys.add(k)
+  }
 })

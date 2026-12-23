@@ -11,7 +11,7 @@ import {
 } from './mapping.ts'
 import { emptyPriceBook } from './pricebook.ts'
 import type { ProjectedMetrics } from './metrics.ts'
-import { optimizeMealPlan } from '../engine/optimizer/index.ts'
+import { optimizeMealPlan, buildPriceIndex, priceShortage } from '../engine/optimizer/index.ts'
 import type {
   OptimizedPlan,
   OptimizerInput,
@@ -19,6 +19,7 @@ import type {
   OptimizerSlot,
   PriceBook,
 } from '../engine/optimizer/index.ts'
+import { STARTER_RECIPES } from './starter-recipes.ts'
 import { replan, fingerprintEvent } from '../engine/replanning/index.ts'
 import type {
   AuthoritativeState,
@@ -50,12 +51,38 @@ assertServer()
 
 // ---------- 5. Read-only proposal ----------
 
+// Per-recipe display detail for the UI, drawn from the DB rows (real) and, when
+// the recipe is a known starter, enriched with servings and instructions from the
+// catalog. Nothing is fabricated: servings/instructions are only shown when the
+// catalog actually provides them for that title.
+export interface RecipeDetail {
+  recipeId: number
+  title: string
+  prepMinutes: number
+  servings: number | null
+  instructions: string | null
+  ingredients: Array<{ name: string; quantity: number; unit: string }>
+}
+
+// One aggregated shopping-list line: total estimated quantity to buy for an
+// ingredient across the whole plan, with an estimated cost when a price exists.
+export interface ShoppingListLine {
+  displayName: string
+  quantity: number
+  unit: string
+  estimatedCostDollarsString: string | null // null => price unknown (confirm before buying)
+}
+
 export interface PlanProposal {
   plan: OptimizedPlan
   projected: ProjectedMetrics
   // A fingerprint of the state the proposal was generated against. Confirmation
   // compares it to current state to detect relevant changes since generation.
   basis: ProposalBasis
+  // Display enrichments derived from real engine + DB data.
+  recipes: Record<number, RecipeDetail>
+  budget: BudgetBreakdown
+  shoppingList: ShoppingListLine[]
 }
 
 export interface ProposalBasis {
@@ -79,6 +106,9 @@ interface PlanningInputs {
   // so a change to either is reflected in the freshness hash.
   grocerySpendKey: string
   replanStateKey: string
+  // Raw grocery-spend rows, kept so the proposal can report recorded spend and
+  // the remaining budget the optimizer is actually given.
+  spendRows: Array<{ amount: number; period_anchor: string; budget_period: string }>
 }
 
 async function gatherPlanningInputs(ctx: AppContext): Promise<Result<PlanningInputs>> {
@@ -87,7 +117,7 @@ async function gatherPlanningInputs(ctx: AppContext): Promise<Result<PlanningInp
   if (!profileRes.data) return err('not_found', 'no profile; set budget and preferences first')
   const profile = toOptimizerProfile(profileRes.data as ProfileRow)
 
-  const recipesRes = await ctx.db.from('recipes').select('id, title, ingredients, cost_per_serving, tags, deleted_at').is('deleted_at', null)
+  const recipesRes = await ctx.db.from('recipes').select('id, title, ingredients, cost_per_serving, prep_minutes, tags, deleted_at').is('deleted_at', null)
   if (recipesRes.error) return err('backend', fromBackendError(recipesRes.error).message, { cause: recipesRes.error.code })
   const recipeRows = (recipesRes.data ?? []) as RecipeRow[]
 
@@ -102,10 +132,12 @@ async function gatherPlanningInputs(ctx: AppContext): Promise<Result<PlanningInp
   // Actual grocery spend: fold each row's identity so any add/change shifts it.
   const spendRes = await ctx.db.from('grocery_spend').select('id, amount, period_anchor, budget_period, external_ref')
   if (spendRes.error) return err('backend', fromBackendError(spendRes.error).message, { cause: spendRes.error.code })
-  const grocerySpendKey = [...((spendRes.data ?? []) as Array<{ id: number; amount: number; period_anchor: string; budget_period: string; external_ref: string | null }>)]
+  const spendData = (spendRes.data ?? []) as Array<{ id: number; amount: number; period_anchor: string; budget_period: string; external_ref: string | null }>
+  const grocerySpendKey = [...spendData]
     .map((s) => `${s.id}/${s.amount}/${s.period_anchor}/${s.budget_period}/${s.external_ref ?? '-'}`)
     .sort()
     .join(',')
+  const spendRows = spendData.map((s) => ({ amount: Number(s.amount), period_anchor: s.period_anchor, budget_period: s.budget_period }))
 
   // Authoritative replan state: snapshot version + processed-event ids/fingerprints.
   const stateRes = await ctx.db.from('replan_state').select('snapshot_version, processed_events, last_budget_event_id, last_dietary_event_id').maybeSingle()
@@ -115,7 +147,7 @@ async function gatherPlanningInputs(ctx: AppContext): Promise<Result<PlanningInp
     ? `${stateRow.snapshot_version}|${(stateRow.processed_events ?? []).map((p) => `${p.eventId}:${p.fingerprint}`).sort().join(',')}|${stateRow.last_budget_event_id ?? '-'}|${stateRow.last_dietary_event_id ?? '-'}`
     : 'none'
 
-  return ok({ profile, recipeRows, inventoryRows, activePlanVersion, grocerySpendKey, replanStateKey })
+  return ok({ profile, recipeRows, inventoryRows, activePlanVersion, grocerySpendKey, replanStateKey, spendRows })
 }
 
 // Full freshness hash over every planning input. Recipe CONTENTS are hashed
@@ -177,15 +209,42 @@ export interface GenerateOptions {
   periodAnchor?: string
 }
 
-// Builds the OptimizerInput from gathered inputs for a given proposal request.
+// Sum of recorded grocery spend that falls inside the fixed budget window the
+// proposal is scoped to. Integer-cent arithmetic; returns a dollars number.
+function windowSpendDollars(inputs: PlanningInputs, options: GenerateOptions): number {
+  const anchor = options.periodAnchor
+  if (!anchor) return 0
+  const window = budgetWindow(anchor, inputs.profile.budgetPeriod)
+  let cents = 0
+  for (const s of inputs.spendRows) {
+    if (isWithinWindow(s.period_anchor, window)) cents += Math.round(s.amount * 100)
+  }
+  return cents / 100
+}
+
+// Budget breakdown surfaced to the UI so recorded spend, the remaining budget
+// the optimizer was actually given, projected purchases, and projected remaining
+// are all shown SEPARATELY (measured vs projected never merged).
+export interface BudgetBreakdown {
+  budgetCapDollars: number
+  recordedSpendDollars: number // MEASURED
+  remainingBudgetDollars: number // cap - recorded, floored at 0 — what the optimizer uses
+  projectedPurchasesDollarsString: string | null // PROJECTED (null when unknown)
+  projectedRemainingDollars: number | null // remaining - projected purchases (null when purchases unknown)
+}
+
+// Builds the OptimizerInput from gathered inputs. The optimizer's budgetAmount is
+// the REMAINING budget after recorded spending (cap - recorded, floored at 0),
+// NOT the original cap, so a plan is proposed against money the user still has.
 function toOptimizerInput(
   inputs: PlanningInputs,
   options: GenerateOptions,
   priceBook: PriceBook,
+  remainingBudgetDollars: number,
 ): OptimizerInput {
   const { batches } = toConfirmedBatches(inputs.inventoryRows, options.referenceDate)
   return {
-    profile: inputs.profile,
+    profile: { ...inputs.profile, budgetAmount: remainingBudgetDollars },
     slots: options.slots,
     candidateRecipes: toCandidateRecipes(inputs.recipeRows),
     inventory: batches,
@@ -194,6 +253,57 @@ function toOptimizerInput(
     planHorizonDays: options.planHorizonDays,
     nodeCap: options.nodeCap,
   }
+}
+
+// Enrich DB recipe rows for display. Title, prep time, and ingredients are the
+// real stored values. servings/instructions are not columns on the recipes
+// table, so they are filled ONLY when the recipe's title matches a known starter
+// catalog entry (the common case for new users); otherwise they stay null —
+// never fabricated.
+function buildRecipeDetails(rows: RecipeRow[]): Record<number, RecipeDetail> {
+  const byTitle = new Map<string, { servings: number; instructions: string }>()
+  for (const s of STARTER_RECIPES) byTitle.set(s.title, { servings: s.servings, instructions: s.instructions })
+  const out: Record<number, RecipeDetail> = {}
+  for (const r of rows) {
+    const extra = byTitle.get(r.title)
+    out[r.id] = {
+      recipeId: r.id,
+      title: r.title,
+      prepMinutes: r.prep_minutes,
+      servings: extra ? extra.servings : null,
+      instructions: extra ? extra.instructions : null,
+      ingredients: (r.ingredients ?? []).map((i) => ({ name: i.name, quantity: Number(i.quantity), unit: i.unit })),
+    }
+  }
+  return out
+}
+
+// Aggregate the plan's purchase requirements (allocation shortfalls across all
+// filled slots) into one shopping list. Quantities are summed in the requirement
+// unit per (ingredientKey, unit); each line is priced with the SAME priceShortage
+// the optimizer uses, so an unpriced ingredient yields a null cost (confirm
+// before buying) rather than a fabricated figure.
+function buildShoppingList(plan: OptimizedPlan, priceBook: PriceBook): ShoppingListLine[] {
+  const index = buildPriceIndex(priceBook)
+  const agg = new Map<string, { displayName: string; ingredientKey: string; unit: string; quantity: number }>()
+  for (const d of plan.slotDecisions) {
+    if (d.chosenRecipeId === null) continue
+    for (const sf of d.shortfalls) {
+      if (!(sf.missingQuantity > 0)) continue
+      const key = `${sf.ingredientKey}|${sf.requirementUnit}`
+      const cur = agg.get(key)
+      if (cur) cur.quantity = Math.round((cur.quantity + sf.missingQuantity) * 1000) / 1000
+      else agg.set(key, { displayName: sf.displayName, ingredientKey: sf.ingredientKey, unit: sf.requirementUnit, quantity: sf.missingQuantity })
+    }
+  }
+  const lines: ShoppingListLine[] = []
+  for (const { displayName, ingredientKey, unit, quantity } of agg.values()) {
+    const cents = priceShortage(index, ingredientKey, quantity, unit)
+    const cost = cents === null ? null : `${cents / BigInt('100')}.${String(cents % BigInt('100')).padStart(2, '0')}`
+    lines.push({ displayName, quantity, unit, estimatedCostDollarsString: cost })
+  }
+  lines.sort((a, b) => a.displayName.localeCompare(b.displayName))
+  return lines
 }
 
 // Reads every planning input for the signed-in user, maps them into the
@@ -207,7 +317,27 @@ export async function generatePlanProposal(
   const inputs = gathered.data
 
   const priceBook = options.priceBook ?? emptyPriceBook()
-  const plan = optimizeMealPlan(toOptimizerInput(inputs, options, priceBook))
+
+  // Remaining budget after recorded spending in this fixed window — the amount
+  // the optimizer is actually given (floored at 0).
+  const cap = inputs.profile.budgetAmount
+  const recorded = windowSpendDollars(inputs, options)
+  const remaining = Math.max(0, Math.round((cap - recorded) * 100) / 100)
+
+  const plan = optimizeMealPlan(toOptimizerInput(inputs, options, priceBook, remaining))
+
+  const projectedPurchases = plan.totalPurchaseDollarsString
+  const projectedRemaining = projectedPurchases === null
+    ? null
+    : Math.round((remaining - Number(projectedPurchases)) * 100) / 100
+
+  const budget: BudgetBreakdown = {
+    budgetCapDollars: cap,
+    recordedSpendDollars: recorded,
+    remainingBudgetDollars: remaining,
+    projectedPurchasesDollarsString: projectedPurchases,
+    projectedRemainingDollars: projectedRemaining,
+  }
 
   const projected: ProjectedMetrics = {
     kind: 'projected',
@@ -228,7 +358,10 @@ export async function generatePlanProposal(
     referenceDate: options.referenceDate,
   }
 
-  return ok({ plan, projected, basis })
+  const recipes = buildRecipeDetails(inputs.recipeRows)
+  const shoppingList = buildShoppingList(plan, priceBook)
+
+  return ok({ plan, projected, basis, recipes, budget, shoppingList })
 }
 
 // ---------- 6. Atomic confirmation ----------
@@ -410,41 +543,10 @@ export async function getAuthoritativeState(
   })
 }
 
-// Internal writer: persists an authoritative state (computed server-side by
-// acceptReplan) against the plan it belongs to. Upserts the one-per-owner row so
-// skipped slots, processed-event fingerprints, snapshot version, and ordering
-// metadata survive across replans. The owner_id is never supplied. NOT exported
-// from the service barrel: the sanctioned entry point is acceptReplan, which
-// recomputes the state rather than accepting it from the client.
-async function persistAuthoritativeState(
-  ctx: AppContext,
-  planId: number,
-  state: AuthoritativeState,
-): Promise<Result<void>> {
-  if (!Number.isInteger(planId) || planId <= 0) return err('validation', 'planId must be a positive integer')
-  const row = {
-    plan_id: planId,
-    snapshot_version: state.snapshotVersion,
-    current_inventory: state.currentInventory,
-    profile_state: state.profile,
-    skipped_slot_ids: state.skippedSlotIds,
-    processed_events: state.nextProcessedEvents,
-    last_budget_change_at: state.lastBudgetChangeAt,
-    last_dietary_change_at: state.lastDietaryChangeAt,
-    last_budget_event_id: state.lastBudgetEventId,
-    last_dietary_event_id: state.lastDietaryEventId,
-    updated_at: new Date().toISOString(),
-  }
-
-  const existing = await ctx.db.from('replan_state').select('id').maybeSingle()
-  if (existing.error) return err('backend', fromBackendError(existing.error).message, { cause: existing.error.code })
-
-  const write = existing.data
-    ? await ctx.db.from('replan_state').update(row).eq('id', (existing.data as { id: number }).id).select('id').single()
-    : await ctx.db.from('replan_state').insert(row).select('id').single()
-  if (write.error) return err('backend', fromBackendError(write.error).message, { cause: write.error.code })
-  return ok(undefined)
-}
+// Authoritative-state persistence now happens ONLY through the accept_replan RPC
+// (see acceptReplan), which writes plan entries and replan_state atomically in
+// one transaction. There is no standalone state writer and no client-supplied
+// state path.
 
 // ---------- Adaptive replan service (Phase 4.4.4, requirement 1) ----------
 //
@@ -562,7 +664,7 @@ async function computeReplan(
   if (!profileRes.data) return err('not_found', 'no profile')
   const profile = toOptimizerProfile(profileRes.data as ProfileRow)
 
-  const recipesRes = await ctx.db.from('recipes').select('id, title, ingredients, cost_per_serving, tags, deleted_at').is('deleted_at', null)
+  const recipesRes = await ctx.db.from('recipes').select('id, title, ingredients, cost_per_serving, prep_minutes, tags, deleted_at').is('deleted_at', null)
   if (recipesRes.error) return err('backend', fromBackendError(recipesRes.error).message, { cause: recipesRes.error.code })
   const candidateRecipes = toCandidateRecipes((recipesRes.data ?? []) as RecipeRow[])
 
@@ -597,16 +699,49 @@ async function computeReplan(
     batches: snapshotBatches,
   }
 
-  // Completed outcomes and other spend, restricted to the fixed window.
-  const completedOutcomes = (options.completedOutcomes ?? []).filter((o) => {
-    const e = inWindowEntries.find((x) => String(x.plan_date) === String(o.slotId))
-    return e !== undefined
-  })
+  // Completed outcomes: a meal recorded in meal_completions is a LOCKED slot the
+  // replanner must preserve (including one cooked before its scheduled date).
+  // Completion carries no spend of its own (spend is independent), so each
+  // completed slot contributes a KNOWN 0.00 actual spend to the engine. Caller-
+  // supplied completedOutcomes (tests) are honored and merged.
+  const completionsRes = await ctx.db.from('meal_completions').select('plan_date')
+  if (completionsRes.error) return err('backend', fromBackendError(completionsRes.error).message, { cause: completionsRes.error.code })
+  const completedDates = new Set(((completionsRes.data ?? []) as Array<{ plan_date: string }>).map((r) => r.plan_date))
+  const fromCompletions: CompletedOutcome[] = inWindowEntries
+    .filter((e) => completedDates.has(e.plan_date))
+    .map((e) => ({ slotId: e.plan_date, actualSpendDollarsString: '0.00' }))
+  const callerOutcomes = (options.completedOutcomes ?? []).filter((o) =>
+    inWindowEntries.some((x) => String(x.plan_date) === String(o.slotId)),
+  )
+  const seenSlots = new Set(fromCompletions.map((o) => String(o.slotId)))
+  const completedOutcomes = [
+    ...fromCompletions,
+    ...callerOutcomes.filter((o) => !seenSlots.has(String(o.slotId))),
+  ]
+
+  // Measured actual spend for THIS fixed window, from the grocery_spend ledger.
+  // This is the single source of truth for money spent and is independent of meal
+  // completion. We pass it to the engine as the KNOWN "other actual spend" so the
+  // replanner computes a real remaining budget instead of treating spend as
+  // unknown. When the caller supplies an explicit otherActualSpendDollarsString
+  // (e.g. a test exercising the unknown-spend safeguard) that value is honored.
+  let otherActualSpend: string | null
+  if (options.otherActualSpendDollarsString !== undefined) {
+    otherActualSpend = options.otherActualSpendDollarsString
+  } else {
+    const spendRes = await ctx.db.from('grocery_spend').select('amount, period_anchor, budget_period')
+    if (spendRes.error) return err('backend', fromBackendError(spendRes.error).message, { cause: spendRes.error.code })
+    let cents = 0
+    for (const s of (spendRes.data ?? []) as Array<{ amount: number; period_anchor: string }>) {
+      if (isWithinWindow(s.period_anchor, window)) cents += Math.round(Number(s.amount) * 100)
+    }
+    otherActualSpend = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+  }
 
   const replanInput: ReplanInput = {
     previousPlan,
     completedOutcomes,
-    otherActualSpendDollarsString: options.otherActualSpendDollarsString ?? null,
+    otherActualSpendDollarsString: otherActualSpend,
     snapshot,
     profile,
     candidateRecipes,
@@ -630,6 +765,59 @@ async function computeReplan(
   return ok({ result, planId: active.id, nextState: result.authoritativeState })
 }
 
+// ---------- Durable meal completion (Phase 4.6, Migration 15) ----------
+
+export interface CompleteMealInput {
+  planId: number
+  planDate: string
+  recipeId: number
+  consumptions: Array<{ itemId: number; quantity: number; unit: string }>
+}
+
+export interface CompleteMealResult {
+  completionId: number
+  alreadyCompleted: boolean
+  eventsRecorded: number
+}
+
+// Records a meal's completion AND its inventory consumption atomically and
+// idempotently through the complete_meal RPC. Repeated or concurrent calls for
+// the same slot date deduct inventory exactly once. Records no grocery spending.
+export async function completeMeal(ctx: AppContext, input: CompleteMealInput): Promise<Result<CompleteMealResult>> {
+  if (!Number.isInteger(input.planId) || input.planId <= 0) return err('validation', 'planId must be a positive integer')
+  if (!isValidDate(input.planDate)) return err('validation', 'planDate must be a valid date')
+  if (!Number.isInteger(input.recipeId) || input.recipeId <= 0) return err('validation', 'recipeId must be a positive integer')
+  if (!Array.isArray(input.consumptions)) return err('validation', 'consumptions must be an array')
+  // Client-side shape check mirrors the RPC guards for fast, clear feedback.
+  const fields: Record<string, string> = {}
+  input.consumptions.forEach((c, i) => {
+    if (!Number.isInteger(c.itemId) || c.itemId <= 0) fields[`consumptions[${i}].itemId`] = 'invalid item'
+    if (typeof c.quantity !== 'number' || !Number.isFinite(c.quantity) || c.quantity <= 0 || Number(c.quantity.toFixed(3)) !== c.quantity) fields[`consumptions[${i}].quantity`] = 'invalid quantity'
+    if (typeof c.unit !== 'string') fields[`consumptions[${i}].unit`] = 'invalid unit'
+  })
+  if (Object.keys(fields).length > 0) return err('validation', 'consumption failed validation', { fields })
+
+  const { data, error } = await ctx.db.rpc('complete_meal', {
+    p_plan_id: input.planId,
+    p_plan_date: input.planDate,
+    p_recipe_id: input.recipeId,
+    p_consumptions: input.consumptions.map((c) => ({ item_id: c.itemId, quantity: c.quantity, unit: c.unit })),
+  })
+  if (error) return { ok: false, error: fromBackendError(error, 'could not record meal completion') }
+  const rows = Array.isArray(data) ? data : data ? [data] : []
+  const r = rows[0] as { out_completion_id: number; out_already_completed: boolean; out_events_recorded: number } | undefined
+  if (!r) return err('backend', 'complete_meal returned no result')
+  return ok({ completionId: r.out_completion_id, alreadyCompleted: r.out_already_completed, eventsRecorded: r.out_events_recorded })
+}
+
+// Reads the set of completed slot dates for the caller (owner-scoped). Used to
+// show persistent "Cooked" status and to preserve completed slots across replan.
+export async function getCompletedDates(ctx: AppContext): Promise<Result<Set<string>>> {
+  const { data, error } = await ctx.db.from('meal_completions').select('plan_date')
+  if (error) return err('backend', fromBackendError(error).message, { cause: error.code })
+  return ok(new Set(((data ?? []) as Array<{ plan_date: string }>).map((r) => r.plan_date)))
+}
+
 // Preview (read-only): compute and return a replan proposal. Persists nothing.
 export async function replanActivePlan(
   ctx: AppContext,
@@ -638,27 +826,126 @@ export async function replanActivePlan(
   return computeReplan(ctx, options)
 }
 
-// Accept a replan (requirement 1): RECOMPUTE the proposal server-side from the
-// authenticated context and current DB inputs, then persist the freshly
-// computed authoritative state. The caller passes only the (server-validated)
-// replan options — never an authoritative-state payload — so a forged state
-// cannot be persisted. Returns the recomputed proposal alongside the persisted
-// planId so the caller sees exactly what was stored.
+export interface AcceptReplanResult {
+  proposal: ReplanProposal
+  planId: number
+  snapshotVersion: number
+  entryCount: number
+}
+
+// Accept a replan: RECOMPUTE the proposal server-side from the authenticated
+// context and current DB inputs, then apply it ATOMICALLY through the
+// accept_replan RPC — updating the plan's entries AND the authoritative
+// replan_state in one transaction. The caller passes only the (server-validated)
+// replan options and the expected active-plan version — never an
+// authoritative-state payload — so a forged state cannot be persisted, and the
+// RPC re-validates ownership, the active-plan version, and the snapshot-version
+// monotonicity regardless of what the application computed.
 //
-// Atomicity: a replan changes no meal_plans/plan_entries rows; its only write is
-// the single owner-scoped replan_state upsert, so acceptance is one write with
-// no multi-step partial-write risk. If a future replan needs to also mutate the
-// plan, that must move into one RPC transaction rather than ordered writes —
-// this function reports a blocker instead in that case.
+// A replan is accepted as a NEW meal-plan version: this creates a fresh 'stale'
+// plan row at version (activeVersion + 1), then the accept_replan RPC activates
+// it — archiving the previously-active plan — and writes its entries and the
+// authoritative replan_state atomically in one transaction.
+//
+// expectedActiveVersion is the version of the plan that was active when the
+// replan was computed. The new version is expectedActiveVersion + 1; the
+// per-owner unique (version) index means a concurrent accept that already
+// consumed that version number makes this insert fail (so two concurrent accepts
+// cannot both create version N+1). The RPC additionally rejects a stale
+// authoritative snapshot (its monotonic snapshot_version check), so a concurrent
+// acceptance built on older state cannot overwrite newer state.
 export async function acceptReplan(
   ctx: AppContext,
   options: ReplanOptions,
-): Promise<Result<ReplanProposal>> {
+  expectedActiveVersion: number,
+): Promise<Result<AcceptReplanResult>> {
+  if (!Number.isInteger(expectedActiveVersion) || expectedActiveVersion < 1) {
+    return err('validation', 'expectedActiveVersion must be a positive integer')
+  }
   const recomputed = await computeReplan(ctx, options)
   if (!recomputed.ok) return recomputed
-  const persisted = await persistAuthoritativeState(ctx, recomputed.data.planId, recomputed.data.nextState)
-  if (!persisted.ok) return persisted
-  return recomputed
+  const { result, nextState } = recomputed.data
+
+  // Confirm the active plan is still at the expected version (app-level check;
+  // the RPC's snapshot-version monotonicity is the atomic backstop).
+  const activeRes = await ctx.db.from('meal_plans').select('id, version').eq('status', 'active').maybeSingle()
+  if (activeRes.error) return err('backend', fromBackendError(activeRes.error).message, { cause: activeRes.error.code })
+  if (!activeRes.data) return err('not_found', 'no active plan to replan')
+  const active = activeRes.data as { id: number; version: number }
+  if (active.version !== expectedActiveVersion) {
+    return err('conflict', `active plan changed since the replan was computed (expected v${expectedActiveVersion}, found v${active.version})`, { cause: 'stale_version' })
+  }
+
+  const newVersion = active.version + 1
+  // Create the new stale plan version to activate. The unique (owner, version)
+  // index makes a concurrent duplicate of this version fail here.
+  const budgetCap = recomputed.data.nextState.profile.budgetAmount
+  const newPlan = await ctx.db
+    .from('meal_plans')
+    .insert({ version: newVersion, status: 'stale', budget_cap: budgetCap, trigger_reason: 'replan' })
+    .select('id')
+    .single()
+  if (newPlan.error) {
+    const mapped = fromBackendError(newPlan.error, 'could not create the revised plan version')
+    if (mapped.code === 'conflict') return err('conflict', 'a newer plan version already exists; recompute before accepting', { cause: 'stale_version' })
+    return { ok: false, error: mapped }
+  }
+  const newPlanId = (newPlan.data as { id: number }).id
+
+  // Build the FULL accepted assignment: locked completed/elapsed slots (preserved,
+  // may be past-dated) + the replanned remaining slots (future-dated). Skipped
+  // slots are intentionally omitted (removed from the plan).
+  const entries: Array<Record<string, unknown>> = []
+  for (const l of result.lockedSlots) {
+    if (l.recipeId === null) continue
+    entries.push({ plan_date: l.date, recipe_id: l.recipeId, urgency_score: 0, projected_savings: 0, score_inputs: {}, locked: true })
+  }
+  for (const u of result.unrecordedElapsedSlots) {
+    if (u.recipeId === null) continue
+    entries.push({ plan_date: u.date, recipe_id: u.recipeId, urgency_score: 0, projected_savings: 0, score_inputs: {}, locked: true })
+  }
+  for (const d of result.proposedPlan.slotDecisions) {
+    if (d.chosenRecipeId === null) continue
+    entries.push({
+      plan_date: d.date,
+      recipe_id: d.chosenRecipeId,
+      urgency_score: Number(d.urgencyUtil.toFixed(3)),
+      projected_savings: 0,
+      score_inputs: {},
+      locked: false,
+    })
+  }
+
+  const stateJson = {
+    current_inventory: nextState.currentInventory,
+    profile_state: nextState.profile,
+    skipped_slot_ids: nextState.skippedSlotIds,
+    processed_events: nextState.nextProcessedEvents,
+    last_budget_change_at: nextState.lastBudgetChangeAt,
+    last_dietary_change_at: nextState.lastDietaryChangeAt,
+    last_budget_event_id: nextState.lastBudgetEventId,
+    last_dietary_event_id: nextState.lastDietaryEventId,
+  }
+
+  const { data, error } = await ctx.db.rpc('accept_replan', {
+    p_plan_id: newPlanId,
+    p_expected_version: newVersion,
+    p_entries: entries,
+    p_state: stateJson,
+    p_new_snapshot_version: nextState.snapshotVersion,
+    p_reference_date: options.referenceDate,
+  })
+  if (error) {
+    const msg = (error.message ?? '').toLowerCase()
+    if (msg.includes('stale plan version')) return err('conflict', error.message ?? 'stale plan version', { cause: 'stale_version' })
+    if (msg.includes('stale authoritative snapshot')) return err('conflict', error.message ?? 'stale snapshot', { cause: 'stale_snapshot' })
+    if (msg.includes('already active')) return err('conflict', error.message ?? 'duplicate acceptance', { cause: 'duplicate' })
+    return { ok: false, error: fromBackendError(error, 'replan acceptance was rejected') }
+  }
+  const rows = Array.isArray(data) ? data : data ? [data] : []
+  const r = rows[0] as { out_plan_id: number; out_version: number; out_entry_count: number; out_snapshot_version: number } | undefined
+  if (!r) return err('backend', 'accept_replan returned no result')
+  return ok({ proposal: recomputed.data, planId: r.out_plan_id, snapshotVersion: r.out_snapshot_version, entryCount: r.out_entry_count })
 }
 
 async function resolveBudgetPeriod(ctx: AppContext): Promise<'weekly' | 'monthly'> {

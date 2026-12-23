@@ -83,25 +83,29 @@ The engine is a set of pure, deterministic, dependency-free TypeScript modules u
 - [x] Authenticated application service layer and engine data mapping
 - [x] Adaptive replanning integration and application-data-service hardening
 - [x] Authenticated dashboard, inventory, and settings screens
-- [ ] Interactive meal planner (proposal, confirmation, replanning)
+- [x] Intelligent meal planner (starter catalog, proposal, confirmation, adaptive replanning, meal completion)
+- [ ] Visual redesign and theming (Phase 4.7)
+- [ ] Interactive guest demonstration (Phase 4.8)
 - [ ] Impact analytics
-- [ ] Guest demonstration
-- [ ] Visual redesign and theming (Phase 4.8)
 - [ ] AWS Amplify deployment
 
-### Planned Phase 4.8 — visual and experience redesign
+### Planned Phase 4.7 — visual and experience redesign
 
 - Distinctive visual redesign that moves beyond the functional MVP styling.
 - User-selectable color themes, with the preference remembered locally in the browser.
 - Dark mode, with accessible contrast maintained across every theme.
 - Original icons and illustrations in place of the current emoji placeholders.
-- Improved dashboard hierarchy, navigation, typography, spacing, and mobile layouts.
+- Improved dashboard hierarchy, navigation, typography, spacing, and responsive polish.
+
+### Planned Phase 4.8 — interactive guest demonstration
+
+- A guided, no-sign-up demo of the food-rescue planner, built on the redesigned components from Phase 4.7.
 
 ## Project Status
 
 RePlate AI is currently in active development.
 
-Local database and authentication implementation is complete: twelve SQL migrations have been successfully applied, defining nine relational database tables with owner-scoped row-level security. Local testing has verified authentication, cross-user data isolation, input validation, and atomic inventory transactions, including ledger write-path enforcement and account deletion cascades.
+Local database and authentication implementation is complete: fifteen SQL migrations have been successfully applied, defining ten relational database tables with owner-scoped row-level security. Local testing has verified authentication, cross-user data isolation, input validation, and atomic inventory transactions, including ledger write-path enforcement and account deletion cascades.
 
 The data layer has been extended for the application services with durable replanning state, an atomic plan-confirmation transaction that rejects stale versions and duplicate confirmations, and an actual-grocery-spend ledger kept independent of projected costs and meal-plan versions. These additions are covered by 42 passing database/data-layer tests run over the Data API as signed-in synthetic users.
 
@@ -109,11 +113,13 @@ A server-only application service layer (`src/lib/app/`) now sits between the Da
 
 The Adaptive Food Rescue Engine is implemented as deterministic TypeScript covering urgency scoring, ingredient allocation, budget-constrained optimization, adaptive replanning, and end-to-end integration. The engine performs no database, network, or AI work.
 
-Across the engine, the application service layer, and the database, **331 tests and assertions pass**: 162 engine unit/integration tests and 24 service-layer pure unit tests (186 `node:test` cases), plus 145 Data-API integration assertions run as signed-in synthetic users — 34 data-layer, 8 consumption-ledger, 40 application-service, 41 adaptive-replan, and 22 screen-service. `tsc`, `eslint`, and the production build all succeed.
+Across the engine, the application service layer, and the database, **399 tests and assertions pass**: 162 engine unit/integration tests and 28 service-layer pure unit tests (190 `node:test` cases), plus 209 Data-API integration assertions run as signed-in synthetic users — 34 data-layer, 8 consumption-ledger, 41 application-service, 41 adaptive-replan, 22 screen-service, and 63 planner. `tsc`, `eslint`, and the production build all succeed.
 
 The user interface is well underway. A design system of reusable, accessible components (CSS Modules, no runtime UI dependencies) backs a responsive public landing page and the authentication experience. Sign-up, login, logout, and protected-route guards are integrated with the Amplify Gen 3 backend using the browser-safe publishable configuration; the backend URL and publishable key are the only backend values exposed to the browser, and no privileged credential is ever shipped to the client.
 
-Three authenticated screens are now built on the server-only service layer: a **dashboard** (personalised greeting, measured grocery spending and remaining budget for the fixed period, ingredients to use soon from the urgency engine, active-plan summary, and new-user empty states — reads only, never generating or persisting a plan), an **inventory** screen (owner-scoped create, edit of permitted fields, remove, and consumption recording, with canonical units, storage, expiry confirmation, search, storage filtering, and urgency sorting), and a **settings** screen (validated grocery budget, household size, dietary preferences, and the budget-period choice, with the current fixed-period boundaries shown). Measured data is labelled distinctly from projections, and urgency and expiry are never presented as food-safety guarantees. Every protected operation authenticates from the request session and is validated server-side through the existing services; server-only services and the session JWT never reach the browser. Manual browser verification on the local stack confirmed login, settings persistence across refresh, inventory create/edit/search/filter/sort, consumption recording (200 g of spinach reduced to 150 g), grocery-spend persistence ($14.05 spent / $30.95 remaining of a $45 weekly budget), the compact mobile header at iPhone SE and iPhone 16 Pro Max widths, and an unchanged desktop layout. The interactive meal planner, impact analytics, guest demonstration, a visual redesign with theming (Phase 4.8), and cloud deployment are the next steps.
+Three authenticated screens are now built on the server-only service layer: a **dashboard** (personalised greeting, measured grocery spending and remaining budget for the fixed period, ingredients to use soon from the urgency engine, active-plan summary, and new-user empty states — reads only, never generating or persisting a plan), an **inventory** screen (owner-scoped create, edit of permitted fields, remove, and consumption recording, with canonical units, storage, expiry confirmation, search, storage filtering, and urgency sorting), and a **settings** screen (validated grocery budget, household size, dietary preferences, and the budget-period choice, with the current fixed-period boundaries shown). Measured data is labelled distinctly from projections, and urgency and expiry are never presented as food-safety guarantees. Every protected operation authenticates from the request session and is validated server-side through the existing services; server-only services and the session JWT never reach the browser. Manual browser verification on the local stack confirmed login, settings persistence across refresh, inventory create/edit/search/filter/sort, consumption recording (200 g of spinach reduced to 150 g), grocery-spend persistence ($14.05 spent / $30.95 remaining of a $45 weekly budget), the compact mobile header at iPhone SE and iPhone 16 Pro Max widths, and an unchanged desktop layout.
+
+The **intelligent meal planner** is now built on the same server-only services. A new user can seed a curated **16-recipe starter catalog** (vegetarian, vegan, pescatarian, and other options, each with servings, prep time, canonical-unit ingredients, dietary tags, and estimated — not live — ingredient prices) into their own owner-scoped rows via a concurrency-safe, idempotent RPC, so the first plan can be generated without hand-entering every recipe. Generation is read-only and nothing is saved until the user explicitly confirms; the proposal shows real recipe names and instructions, per-meal ingredient allocations from inventory, projected purchases with estimated costs, an aggregated shopping list, and all slots in date order including unfilled ones, with measured and projected budget figures kept separate. The optimizer plans against the **remaining** budget after recorded spending (cap minus measured spend for the fixed period), not the original cap. Confirmation deterministically regenerates the proposal server-side and requires the submitted entries to match the engine's assignment. **Adaptive replanning** previews changes read-only before an explicit acceptance, and acceptance applies the revised plan entries and the authoritative replan state in **one atomic database transaction** (a `SECURITY DEFINER` RPC that validates ownership, rejects a stale active-plan version and a non-advancing authoritative snapshot, and preserves completed meals). **Meal completion is durable and idempotent**: a `complete_meal` RPC records completion and its inventory consumption together in one transaction, keyed per owner and slot date so repeated or concurrent completion deducts inventory exactly once and completion survives replanning and plan-version changes (including meals cooked before their scheduled date); completed meals show a persistent "Cooked" status and cannot be re-completed or skipped. Meal completion records no grocery spending — spending stays independent. Manual browser verification earlier surfaced a duplicate-consumption defect (a meal marked cooked twice deducted rice 500 → 300 → 100 g) and a replanning budget defect ("other actual spend is unknown"); both were root-caused and corrected, and the fixes are covered by automated regression tests (see below). The visual redesign with theming (Phase 4.7), an interactive guest demonstration (Phase 4.8), impact analytics, and cloud deployment are the next steps.
 
 ### Authentication
 

@@ -162,15 +162,18 @@ ok('plan is active after confirm', nowActive.data?.status === 'active')
 void recipeId; void invItem
 
 // ============================================================
-console.log('\n[11] authoritative state via acceptReplan (recompute+persist), then read')
-// acceptReplan recomputes server-side; it never accepts client state.
-const accepted = await acceptReplan(ctxA, { referenceDate: '2027-01-06', periodAnchor: '2027-01-04' })
-ok('acceptReplan persists recomputed state', accepted.ok, JSON.stringify(accepted.ok ? '' : accepted.error))
+console.log('\n[11] authoritative state via acceptReplan (new version, atomic), then read')
+// The plan confirmed in [10] is active at v1. acceptReplan recomputes server-side
+// and activates a new version (v2) atomically; it never accepts client state.
+const accepted = await acceptReplan(ctxA, { referenceDate: '2027-01-06', periodAnchor: '2027-01-04' }, 1)
+ok('acceptReplan applies a revised plan atomically', accepted.ok, JSON.stringify(accepted.ok ? '' : accepted.error))
 const readBack = await getAuthoritativeState(ctxA)
 ok('authoritative state readable after accept', readBack.ok && readBack.data !== null)
 ok('snapshotVersion advanced', readBack.ok && readBack.data.snapshotVersion >= 1)
 const stateRows = await ctxA.db.from('replan_state').select('id')
 ok('exactly one replan_state row', (stateRows.data ?? []).length === 1)
+const activeNow = await ctxA.db.from('meal_plans').select('version').eq('status', 'active').single()
+ok('revised plan (v2) is now the active one', activeNow.data?.version === 2, JSON.stringify(activeNow.data))
 
 console.log('\n[12] authoritative-state cross-user isolation')
 const bState = await getAuthoritativeState(ctxB)
