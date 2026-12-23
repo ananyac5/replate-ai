@@ -3,10 +3,11 @@ import type { SVGProps } from 'react'
 // Original lightweight line icons, stroked with currentColor so they inherit
 // theme text color. 24x24 grid, 1.6 stroke. No external icon dependency.
 export type IconName =
-  | 'home' | 'kitchen' | 'planner' | 'settings'
+  | 'home' | 'kitchen' | 'planner' | 'settings' | 'cookbook'
   | 'plus' | 'note' | 'clock' | 'leaf' | 'arrow-right' | 'wallet'
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  cookbook: <><path d="M12 5C8 2 4 3 3 4v15c3-2 6-2 9 0 3-2 6-2 9 0V4c-3-2-6-2-9 1Z" /><path d="M12 5v14" /></>,
   home: <><path d="M4 11.5 12 4l8 7.5" /><path d="M6 10v9h12v-9" /></>,
   kitchen: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v6" /><path d="M8 12h.01" /></>,
   planner: <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 9h17" /><path d="M8 3v4M16 3v4" /></>,

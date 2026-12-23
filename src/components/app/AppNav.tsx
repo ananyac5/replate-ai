@@ -10,6 +10,7 @@ const NAV: Array<{ href: string; label: string; icon: IconName }> = [
   { href: '/dashboard', label: 'Home', icon: 'home' },
   { href: '/inventory', label: 'Kitchen', icon: 'kitchen' },
   { href: '/planner', label: 'Planner', icon: 'planner' },
+  { href: '/cookbook', label: 'Cookbook', icon: 'cookbook' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 
