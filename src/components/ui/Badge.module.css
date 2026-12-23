@@ -23,12 +23,12 @@
   color: var(--color-forest);
 }
 .sage {
-  background: rgba(78, 128, 101, 0.14);
-  color: #335c47;
+  background: var(--color-mint);
+  color: var(--color-forest);
 }
 .amber {
-  background: rgba(233, 182, 92, 0.22);
-  color: #8a6512;
+  background: rgba(233, 182, 92, 0.18);
+  color: var(--color-forest);
 }
 .danger {
   background: var(--color-danger-bg);
@@ -36,5 +36,5 @@
 }
 .forest {
   background: var(--color-forest);
-  color: #fff;
+  color: var(--color-bg);
 }

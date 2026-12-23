@@ -105,7 +105,7 @@
 .chipOn {
   background: var(--color-forest);
   border-color: var(--color-forest);
-  color: #fff;
+  color: var(--color-bg);
   font-weight: 600;
 }
 

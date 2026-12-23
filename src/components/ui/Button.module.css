@@ -49,11 +49,12 @@
 /* variants */
 .primary {
   background: var(--color-forest);
-  color: #fff;
+  color: var(--color-bg);
 }
 .primary:hover:not(:disabled) {
-  background: #0f2e27;
+  background: var(--color-forest);
   box-shadow: var(--shadow-card);
+  filter: brightness(0.92);
 }
 
 .secondary {

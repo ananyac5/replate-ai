@@ -162,3 +162,13 @@
 [data-theme] {
   --ring: 0 0 0 3px color-mix(in srgb, var(--color-accent) 48%, transparent);
 }
+
+/* Accessible warning text across themes */
+:root,
+[data-theme] {
+  --color-warning-text: #80570f;
+}
+
+[data-theme='midnight'] {
+  --color-warning-text: #e0b35e;
+}

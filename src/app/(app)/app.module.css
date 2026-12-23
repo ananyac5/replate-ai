@@ -15,7 +15,11 @@
   gap: var(--space-5);
   position: sticky;
   top: 0;
+  align-self: start;
   height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+ overflow-y: auto;
 }
 
 .sidebarBrand {

@@ -146,7 +146,9 @@
 }
 
 .daysLeft[data-tone='sage'] { color: var(--color-sage); }
-.daysLeft[data-tone='amber'] { color: #a9772a; }
+.daysLeft[data-tone='amber'] {
+  color: var(--color-warning-text);
+}
 .daysLeft[data-tone='danger'] { color: var(--color-danger); }
 
 .itemActions {

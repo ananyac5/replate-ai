@@ -439,3 +439,132 @@
     min-height: 2.3em;
   }
 }
+
+/* Personalized kitchen recommendations */
+
+.kitchenMatch {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  margin: 4px 0;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface-2);
+}
+
+.matchLabel {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--color-muted);
+}
+
+.kitchenMatch strong {
+  font-size: 0.95rem;
+  color: var(--color-ink);
+}
+
+.kitchenMatch p {
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.matchProgress {
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-line);
+  accent-color: var(--color-sage);
+}
+
+.matchProgress::-webkit-progress-bar {
+  background: var(--color-line);
+  border-radius: 999px;
+}
+
+.matchProgress::-webkit-progress-value {
+  background: var(--color-sage);
+  border-radius: 999px;
+}
+
+.matchProgress::-moz-progress-bar {
+  background: var(--color-sage);
+  border-radius: 999px;
+}
+
+.useSoon {
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.kitchenMatch small {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+/* Organized recipe filter groups */
+
+.filterGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+}
+
+.filterGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filterLabel {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--color-muted);
+}
+
+.toolbar {
+  align-items: flex-end;
+}
+
+@media (max-width: 760px) {
+  .filterGroups {
+    width: 100%;
+  }
+
+  .toolbar {
+    align-items: stretch;
+  }
+}
+
+/* Compact personalized recipe layout */
+
+.recipeContent h2 {
+  min-height: 0;
+}
+
+.kitchenMatch {
+  padding: 14px;
+  gap: 7px;
+}
+
+@media (min-width: 761px) {
+  .recipeContent {
+    padding: 32px;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .recipeContent {
+    gap: 12px;
+  }
+}
